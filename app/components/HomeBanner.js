@@ -16,7 +16,7 @@ const FALLBACK_SLIDES = [
 const AUTOPLAY_MS = 5000;
 const SWIPE_THRESHOLD = 50;
 
-function SlideContent({ type, t, isSignedIn = false }) {
+function SlideContent({ type, t, isSignedIn = false, contributionStats = null }) {
     if (type === 'avatar-wall') {
         const s = t('banner.avatarWall');
         // Signed-in visitors were still being told to 立即註冊 and sent to the
@@ -89,7 +89,16 @@ function SlideContent({ type, t, isSignedIn = false }) {
             </div>
             <div className="hb-mc-mid">{s.desc}</div>
             <div className="hb-mc-bottom">
-                <span className="hb-mc-rank">{s.rank}</span>
+                {/* "目前排名 #128" was a hardcoded number shown to everyone.
+                    Show the viewer's real contribution, or nothing. */}
+                <span className="hb-mc-rank">
+                    {isSignedIn && contributionStats
+                        ? t('banner.memberCard.yourContribution', {
+                            platforms: contributionStats.platformCount,
+                            codes: contributionStats.codeCount,
+                        })
+                        : s.rankPrompt}
+                </span>
                 <span className="hb-cta hb-cta-light">{s.cta}</span>
             </div>
         </div>
@@ -114,6 +123,28 @@ function ImageSlideContent({ slide }) {
 export default function HomeBanner({ slides: dbSlides = [], preview = false }) {
     const router = useRouter();
     const session = authClient.useSession();
+    const [contributionStats, setContributionStats] = useState(null);
+    const isSignedIn = Boolean(session.data?.user);
+
+    useEffect(() => {
+        if (!isSignedIn) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            setContributionStats(null);
+            return undefined;
+        }
+
+        let cancelled = false;
+        fetch('/api/referrals/stats')
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (!cancelled && data) setContributionStats(data.stats ?? data);
+            })
+            .catch(() => {});
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isSignedIn]);
     const { t } = useLanguage();
     const [activeIndex, setActiveIndex] = useState(0);
     const timerRef = useRef(null);
@@ -196,7 +227,14 @@ export default function HomeBanner({ slides: dbSlides = [], preview = false }) {
                     >
                         {slide.imageSlide
                             ? <ImageSlideContent slide={slide.imageSlide} />
-                            : <SlideContent type={slide.type} t={t} isSignedIn={Boolean(session.data?.user)} />}
+                            : (
+                                <SlideContent
+                                    type={slide.type}
+                                    t={t}
+                                    isSignedIn={Boolean(session.data?.user)}
+                                    contributionStats={contributionStats}
+                                />
+                            )}
                     </Link>
                 ))}
             </div>

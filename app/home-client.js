@@ -49,6 +49,7 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
     const [isLoading, setIsLoading] = useState(false);
     const [excludeIds, setExcludeIds] = useState([]);
     const [noMoreCodes, setNoMoreCodes] = useState(false);
+    const [missPlatformName, setMissPlatformName] = useState('');
 
     // Report modal states: null | 'login' | 'confirm' | 'reason'
     const [reportStep, setReportStep] = useState(null);
@@ -73,10 +74,12 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
         };
     }, []);
 
-    const popularPlatforms = useMemo(() => {
-        const popular = platforms.filter((platform) => platform.isPopular && platform.codeCount > 0);
-        return popular.length > 0 ? popular.slice(0, 8) : platforms.slice(0, 8);
-    }, [platforms]);
+    // Only platforms that actually have a code. The old fallback to
+    // platforms.slice(0, 8) meant 7 of the 8 tiles led to "找不到".
+    const popularPlatforms = useMemo(
+        () => platforms.filter((platform) => platform.codeCount > 0).slice(0, 8),
+        [platforms],
+    );
 
     const handleSearchInput = (value) => {
         setSearchInput(value);
@@ -87,8 +90,11 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
         }
 
         const searchTerm = value.toLowerCase();
+        // Platforms with codes first; ones we carry but have no code for are
+        // still listed, clearly marked, so the search does not look broken.
         const matches = platforms
             .filter((platform) => platform.name.toLowerCase().includes(searchTerm))
+            .sort((a, b) => (b.codeCount > 0 ? 1 : 0) - (a.codeCount > 0 ? 1 : 0))
             .slice(0, 8);
 
         setSuggestions(matches);
@@ -100,6 +106,7 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
         setShowSuggestions(false);
         setExcludeIds([]);
         setNoMoreCodes(false);
+        setMissPlatformName(platform.name);
         searchPlatform({ platformId: platform.id, excludeIds: [] });
     };
 
@@ -127,6 +134,7 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
         const query = searchInput.trim();
         setExcludeIds([]);
         setNoMoreCodes(false);
+        setMissPlatformName(query);
         searchPlatform(query ? { query, excludeIds: [] } : { excludeIds: [] });
     };
 
@@ -313,7 +321,11 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
                                 onClick={() => selectPlatform(platform)}
                             >
                                 {platform.name}
-                                <span className="suggestion-category">{platform.categoryName}</span>
+                                <span className="suggestion-category">
+                                    {platform.codeCount > 0
+                                        ? platform.categoryName
+                                        : t('home.platformWanted')}
+                                </span>
                             </div>
                         ))}
                     </div>
@@ -349,7 +361,11 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
                 ref={resultSectionRef}
             >
                 {noMoreCodes && !currentInviteCode ? (
-                    <p className="no-codes-message">{t('home.noCodesMessage')}</p>
+                    <p className="no-codes-message">
+                        {missPlatformName
+                            ? t('home.noCodesForPlatform', { platform: missPlatformName })
+                            : t('home.noCodesMessage')}
+                    </p>
                 ) : currentInviteCode ? (
                     <>
                         <p className="result-title">

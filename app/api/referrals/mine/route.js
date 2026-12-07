@@ -47,6 +47,15 @@ export async function POST(request) {
   if (result.error === 'platform_not_found') {
     return NextResponse.json({ message: '此平台尚未支援新增邀請碼，請選擇清單中的平台' }, { status: 400 });
   }
+  if (result.error === 'platform_requested') {
+    return NextResponse.json(
+      {
+        code: result.error,
+        message: `我們還沒有「${platformName}」這個平台，已記錄您的需求，審核後會開放新增。請先從清單中選擇現有平台。`,
+      },
+      { status: 400 },
+    );
+  }
   if (result.error === 'duplicate_code') {
     return NextResponse.json(
       { code: result.error, message: '您已經新增過這組邀請碼了' },
