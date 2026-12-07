@@ -35,7 +35,7 @@ function getDisplayValue(inviteCode, t) {
     return inviteCode.code || t('home.referralLinkFallback');
 }
 
-export default function HomeClient({ initialPlatforms = [], bannerSlides = [] }) {
+export default function HomeClient({ initialPlatforms = [], bannerSlides = [], siteStats = null }) {
     const { t } = useLanguage();
     const session = authClient.useSession();
     const isSignedIn = Boolean(session.data?.user);
@@ -298,7 +298,7 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
 
     return (
         <div>
-            <HomeBanner slides={bannerSlides} />
+            <HomeBanner slides={bannerSlides} siteStats={siteStats} />
 
             <section className="search-section">
                 <h2 className="search-title">{t('home.searchTitle')}</h2>

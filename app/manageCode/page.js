@@ -168,6 +168,30 @@ export default function ManageCodePage() {
         reports: c.reports || [],
     }));
 
+    // The three filter controls used to be bound to inputs and nothing else:
+    // applyFilter() only showed a toast and the list never changed.
+    const visibleCodes = (() => {
+        const term = filterData.searchPlatform.trim().toLowerCase();
+
+        const filtered = codes.filter((code) => {
+            if (term && !`${code.platform} ${code.code || ''}`.toLowerCase().includes(term)) {
+                return false;
+            }
+            if (!filterData.filterStatus) return true;
+            if (filterData.filterStatus === 'reported') return code.status === 'suspended';
+            return code.status === filterData.filterStatus;
+        });
+
+        const sorters = {
+            created_desc: (a, b) => a.daysCreated - b.daysCreated,
+            created_asc: (a, b) => b.daysCreated - a.daysCreated,
+            usage_desc: (a, b) => b.usageCount - a.usageCount,
+            usage_asc: (a, b) => a.usageCount - b.usageCount,
+        };
+
+        return [...filtered].sort(sorters[filterData.sortBy] || sorters.created_desc);
+    })();
+
     const [expandedReports, setExpandedReports] = useState({});
 
     const toggleReports = (codeId) => {
@@ -292,9 +316,9 @@ export default function ManageCodePage() {
         }
     };
 
-    // Apply filter
-    const applyFilter = () => {
-        showAlert(t('manageCode.alerts.filterApplied'), 'info');
+    // Filtering is live as you type; this button resets it.
+    const resetFilter = () => {
+        setFilterData({ searchPlatform: '', filterStatus: '', sortBy: 'created_desc' });
     };
 
     // Form submission
@@ -556,7 +580,7 @@ export default function ManageCodePage() {
                         </select>
                     </div>
                     <div className="filter-group">
-                        <button className="filter-btn" onClick={applyFilter}>{t('manageCode.filter.apply')}</button>
+                        <button className="filter-btn" onClick={resetFilter}>{t('manageCode.filter.reset')}</button>
                     </div>
                 </div>
             </div>
@@ -569,7 +593,10 @@ export default function ManageCodePage() {
                 {!isLoadingCodes && codes.length === 0 && (
                     <div className="empty-state">{t('manageCode.emptyState')}</div>
                 )}
-                {codes.map((code) => (
+                {!isLoadingCodes && codes.length > 0 && visibleCodes.length === 0 && (
+                    <div className="empty-state">{t('manageCode.filter.noMatch')}</div>
+                )}
+                {visibleCodes.map((code) => (
                     <div key={code.id} className={`code-card ${code.status === 'inactive' ? 'inactive' : ''} ${code.status === 'reported' ? 'reported' : ''} ${code.status === 'suspended' ? 'reported' : ''}`}>
                         <div className="code-header">
                             <div className="code-platform">{code.platform}</div>

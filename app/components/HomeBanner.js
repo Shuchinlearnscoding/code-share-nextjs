@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { authClient } from '@/lib/auth-client';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import './HomeBanner.css';
@@ -16,7 +16,7 @@ const FALLBACK_SLIDES = [
 const AUTOPLAY_MS = 5000;
 const SWIPE_THRESHOLD = 50;
 
-function SlideContent({ type, t, isSignedIn = false, contributionStats = null }) {
+function SlideContent({ type, t, isSignedIn = false, contributionStats = null, siteStats = null }) {
     if (type === 'avatar-wall') {
         const s = t('banner.avatarWall');
         // Signed-in visitors were still being told to 立即註冊 and sent to the
@@ -36,13 +36,18 @@ function SlideContent({ type, t, isSignedIn = false, contributionStats = null })
                         <span className="hb-arrow">→</span>
                         <span className="hb-step">{s.step3}</span>
                     </div>
-                    <div className="hb-avatars">
-                        <span className="hb-av hb-av-1">陳</span>
-                        <span className="hb-av hb-av-2">林</span>
-                        <span className="hb-av hb-av-3">王</span>
-                        <span className="hb-av hb-av-more">+99</span>
-                        <span className="hb-avatars-label">{s.avatarsLabel} 🐝</span>
-                    </div>
+                    {/* The avatar row used to show made-up names and "+99 位夥伴
+                        已完成". These are the site's real counts. */}
+                    {siteStats && siteStats.codeCount > 0 && (
+                        <div className="hb-avatars">
+                            <span className="hb-avatars-label">
+                                {t('banner.avatarWall.liveStats', {
+                                    codes: siteStats.codeCount,
+                                    platforms: siteStats.platformCount,
+                                })}{' '}🐝
+                            </span>
+                        </div>
+                    )}
                     <span className="hb-cta">{isSignedIn ? s.ctaSignedIn : s.cta}</span>
                 </div>
                 <div className="hb-photo" aria-hidden="true">
@@ -120,7 +125,7 @@ function ImageSlideContent({ slide }) {
     );
 }
 
-export default function HomeBanner({ slides: dbSlides = [], preview = false }) {
+export default function HomeBanner({ slides: dbSlides = [], preview = false, siteStats = null }) {
     const router = useRouter();
     const session = authClient.useSession();
     const [contributionStats, setContributionStats] = useState(null);
@@ -161,17 +166,17 @@ export default function HomeBanner({ slides: dbSlides = [], preview = false }) {
         setActiveIndex(((index % total) + total) % total);
     };
 
-    const startAutoplay = () => {
+    const startAutoplay = useCallback(() => {
         clearInterval(timerRef.current);
         timerRef.current = setInterval(() => {
             setActiveIndex((prev) => (prev + 1) % slides.length);
         }, AUTOPLAY_MS);
-    };
+    }, [slides.length]);
 
     useEffect(() => {
         startAutoplay();
         return () => clearInterval(timerRef.current);
-    }, [slides.length]);
+    }, [startAutoplay]);
 
     const handleDragStart = (clientX) => {
         dragStartX.current = clientX;
@@ -233,6 +238,7 @@ export default function HomeBanner({ slides: dbSlides = [], preview = false }) {
                                     t={t}
                                     isSignedIn={Boolean(session.data?.user)}
                                     contributionStats={contributionStats}
+                                    siteStats={siteStats}
                                 />
                             )}
                     </Link>

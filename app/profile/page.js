@@ -21,18 +21,21 @@ function ProfileEditContent() {
     const user = session.data?.user;
     const [formData, setFormData] = useState({
         email: user?.email || '',
-        nickname: user?.name || '邀請碼達人',
-        phone: '0912345678',
-        birthday: '1990-01-01',
-        gender: 'female',
-        bio: '喜歡分享好用的邀請碼，讓大家一起省錢！',
+        nickname: '',
+        phone: '',
+        birthday: '',
+        gender: '',
+        bio: '',
         emailNotification: true,
         reportNotification: true,
         weeklyReport: false,
         marketingEmail: false,
-        showStats: true,
-        showProfile: false
+        showStats: true
     });
+    // Until the saved profile has loaded the form must not be submitted, or a
+    // blank state would overwrite real values.
+    const [profileLoaded, setProfileLoaded] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
 
     const [stats, setStats] = useState(null);
     const [linkedProviders, setLinkedProviders] = useState(null);
@@ -48,11 +51,29 @@ function ProfileEditContent() {
 
     useEffect(() => {
         if (!user) return;
-        setFormData((prev) => ({
-            ...prev,
-            email: user.email || '',
-            nickname: user.name || prev.nickname,
-        }));
+        let cancelled = false;
+
+        fetch('/api/profile')
+            .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+            .then(({ profile, email }) => {
+                if (cancelled) return;
+                setFormData((prev) => ({ ...prev, ...profile, email: email || prev.email }));
+                setProfileLoaded(true);
+            })
+            .catch(() => {
+                if (cancelled) return;
+                // Still let the member edit; saving will report its own error.
+                setFormData((prev) => ({
+                    ...prev,
+                    email: user.email || '',
+                    nickname: prev.nickname || user.name || '',
+                }));
+                setProfileLoaded(true);
+            });
+
+        return () => {
+            cancelled = true;
+        };
     }, [user]);
 
     useEffect(() => {
@@ -152,22 +173,44 @@ function ProfileEditContent() {
     // Handle form submission
     const handleSubmit = async (e) => {
         e.preventDefault();
-        
-        const submitBtn = e.target.querySelector('button[type="submit"]');
-        const originalText = submitBtn.textContent;
-        submitBtn.textContent = '儲存中...';
-        submitBtn.disabled = true;
-        
-        // Simulate API call
-        setTimeout(() => {
-            showAlert('個人資料已成功更新！', 'success');
-            
-            submitBtn.textContent = originalText;
-            submitBtn.disabled = false;
-            
-            // Scroll to top
+        if (isSaving || !profileLoaded) return;
+
+        setIsSaving(true);
+
+        try {
+            const res = await fetch('/api/profile', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    nickname: formData.nickname,
+                    phone: formData.phone,
+                    birthday: formData.birthday,
+                    gender: formData.gender,
+                    bio: formData.bio,
+                    emailNotification: formData.emailNotification,
+                    reportNotification: formData.reportNotification,
+                    weeklyReport: formData.weeklyReport,
+                    marketingEmail: formData.marketingEmail,
+                    showStats: formData.showStats,
+                }),
+            });
+            const payload = await res.json().catch(() => null);
+
+            if (!res.ok) {
+                showAlert(payload?.message || '儲存失敗，請稍後再試。', 'warning');
+                return;
+            }
+
+            if (payload?.profile) {
+                setFormData((prev) => ({ ...prev, ...payload.profile }));
+            }
+            showAlert('個人資料已儲存。', 'success');
             window.scrollTo({ top: 0, behavior: 'smooth' });
-        }, 1500);
+        } catch {
+            showAlert('儲存失敗，請檢查網路後再試。', 'warning');
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     // Starts the real OAuth link flow; the browser leaves the page and comes back.
@@ -184,16 +227,31 @@ function ProfileEditContent() {
         }
     };
 
-    // Handle account deletion
-    const deleteAccount = () => {
-        const confirmed = confirm('確定要刪除帳戶嗎？此操作無法復原，所有資料都會被永久刪除。');
-        
-        if (confirmed) {
-            const doubleConfirm = confirm('最後確認：您真的要刪除帳戶嗎？');
-            
-            if (doubleConfirm) {
-                showAlert('帳戶刪除申請已提交，我們會在 7 個工作天內處理完成。', 'warning');
+    // Handle account deletion: files a request for a person to act on. The site
+    // cannot delete the account on its own, so the message says what happens.
+    const deleteAccount = async () => {
+        if (!confirm('確定要申請刪除帳戶嗎？送出後我們會以 email 與您確認，確認後資料將無法復原。')) {
+            return;
+        }
+        if (!confirm('最後確認：您真的要送出刪除帳戶的申請嗎？')) {
+            return;
+        }
+
+        try {
+            const res = await fetch('/api/profile/deletion-request', { method: 'POST' });
+            const payload = await res.json().catch(() => null);
+
+            if (!res.ok) {
+                showAlert(payload?.message || '送出失敗，請稍後再試。', 'warning');
+                return;
             }
+            if (payload?.alreadyPending) {
+                showAlert('您已經有一筆待處理的刪除申請，我們會盡快與您聯繫。', 'warning');
+                return;
+            }
+            showAlert('已收到您的刪除申請，我們會以註冊的 email 與您確認後再進行刪除。', 'warning');
+        } catch {
+            showAlert('送出失敗，請檢查網路後再試。', 'warning');
         }
     };
 
@@ -354,6 +412,9 @@ function ProfileEditContent() {
                 {/* 通知設定 */}
                 <div className="form-section">
                     <h3 className="section-title">通知設定</h3>
+                    <p className="form-note">
+                        以下偏好會被記錄下來，等通知信功能上線後就會依照這裡的設定寄送；目前站上還不會主動寄信。
+                    </p>
                     
                     <div className="form-group">
                         <div className="checkbox-group">
@@ -439,27 +500,13 @@ function ProfileEditContent() {
                             </label>
                         </div>
                     </div>
-
-                    <div className="form-group">
-                        <div className="checkbox-group">
-                            <input 
-                                type="checkbox" 
-                                className="checkbox-input" 
-                                id="showProfile" 
-                                name="showProfile"
-                                checked={formData.showProfile}
-                                onChange={handleInputChange}
-                            />
-                            <label className="checkbox-label" htmlFor="showProfile">
-                                允許其他會員查看我的個人資料
-                            </label>
-                        </div>
-                    </div>
                 </div>
 
                 {/* 按鈕區域 */}
                 <div className="form-actions">
-                    <button type="submit" className="btn btn-primary">儲存變更</button>
+                    <button type="submit" className="btn btn-primary" disabled={isSaving || !profileLoaded}>
+                        {isSaving ? '儲存中…' : '儲存變更'}
+                    </button>
                     <a href="/manageCode" className="btn btn-secondary">管理邀請碼</a>
                     <button type="button" className="btn btn-danger" onClick={deleteAccount}>刪除帳戶</button>
                 </div>
