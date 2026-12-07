@@ -4,7 +4,9 @@ import {
   setUserInviteCodeStatus,
   updateUserInviteCode,
   softDeleteUserInviteCode,
+  reactivateReportedInviteCode,
 } from '@/lib/referralData';
+import { VALIDATION_MESSAGES } from '@/lib/inviteCodeFormat';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +26,10 @@ export async function PATCH(request, { params }) {
 
   let inviteCode;
 
-  if (body?.status) {
+  if (body?.action === 'reactivate') {
+    // Owner confirms the code still works: clears its reports and puts it back up.
+    inviteCode = await reactivateReportedInviteCode(user.id, id);
+  } else if (body?.status) {
     if (!['active', 'inactive'].includes(body.status)) {
       return NextResponse.json({ message: '無效的狀態' }, { status: 400 });
     }
@@ -34,10 +39,20 @@ export async function PATCH(request, { params }) {
     if (!code) {
       return NextResponse.json({ message: '邀請碼為必填' }, { status: 400 });
     }
-    inviteCode = await updateUserInviteCode(user.id, id, {
+    const updated = await updateUserInviteCode(user.id, id, {
       code,
       expiresAt: body?.expiresAt || null,
+      activityDescription: body?.activityDescription?.trim() || null,
     });
+
+    if (updated?.error === 'duplicate_code') {
+      return NextResponse.json(
+        { code: updated.error, message: '您已經有一組一樣的邀請碼了' },
+        { status: 409 },
+      );
+    }
+
+    inviteCode = updated?.inviteCode ?? null;
   }
 
   if (!inviteCode) {

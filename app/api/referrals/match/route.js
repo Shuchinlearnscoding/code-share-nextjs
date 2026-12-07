@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
+import { getAuth } from '@/lib/auth';
 import { matchReferralCode } from '@/lib/referralData';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
@@ -7,7 +10,11 @@ export async function GET(request) {
   const query = searchParams.get('q');
   const excludeIds = searchParams.get('excludeIds')?.split(',').filter(Boolean) || [];
 
-  const match = await matchReferralCode({ platformId, query, excludeIds });
+  // A signed-in visitor never gets back a code they have reported themselves.
+  const { data: session } = await getAuth().getSession();
+  const viewerUserId = session?.user?.id ?? null;
+
+  const match = await matchReferralCode({ platformId, query, excludeIds, viewerUserId });
 
   if (!match) {
     return NextResponse.json(

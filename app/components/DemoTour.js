@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { hasSeenTour, markTourSeen } from '@/lib/authStore';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import './DemoTour.css';
@@ -13,7 +12,6 @@ const SELECTORS = [
 ];
 
 export default function DemoTour({ trigger = 0 }) {
-    const router = useRouter();
     const { t } = useLanguage();
     const tour = t('tour');
     const steps = useMemo(
@@ -26,12 +24,16 @@ export default function DemoTour({ trigger = 0 }) {
 
     useEffect(() => {
         if (!hasSeenTour()) {
+            // localStorage is only readable after mount, so this first run has
+            // to happen in an effect.
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setActive(true);
         }
     }, []);
 
     useEffect(() => {
         if (trigger > 0) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setStepIndex(0);
             setActive(true);
         }
@@ -68,7 +70,6 @@ export default function DemoTour({ trigger = 0 }) {
             setStepIndex((i) => i + 1);
         } else {
             finish();
-            router.push('/auth/signup');
         }
     };
 

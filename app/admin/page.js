@@ -23,6 +23,12 @@ export default async function AdminPage() {
             <span className="admin-nav-card-desc">新增、編輯、排序、預覽首頁輪播圖片</span>
           </Link>
         </li>
+        <li>
+          <Link href="/admin/settings" className="admin-nav-card">
+            <span className="admin-nav-card-title">網站設定</span>
+            <span className="admin-nav-card-desc">檢舉自動下架門檻等營運參數，改完立即生效</span>
+          </Link>
+        </li>
       </ul>
     </div>
   )

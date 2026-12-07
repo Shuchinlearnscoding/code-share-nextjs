@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { authClient } from '@/lib/auth-client';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import './HomeBanner.css';
@@ -16,17 +16,19 @@ const FALLBACK_SLIDES = [
 const AUTOPLAY_MS = 5000;
 const SWIPE_THRESHOLD = 50;
 
-function SlideContent({ type, t }) {
+function SlideContent({ type, t, isSignedIn = false, contributionStats = null, siteStats = null }) {
     if (type === 'avatar-wall') {
         const s = t('banner.avatarWall');
+        // Signed-in visitors were still being told to 立即註冊 and sent to the
+        // sign-up page, which GuestOnly then bounced them back from.
         return (
             <div className="hb-slide hb-avatar-wall">
                 <div className="hb-hex hb-hex-1" aria-hidden="true" />
                 <div className="hb-hex hb-hex-2" aria-hidden="true" />
                 <div className="hb-hex hb-hex-3" aria-hidden="true" />
                 <div className="hb-text">
-                    <span className="hb-tag">{s.tag}</span>
-                    <h3>{s.title}</h3>
+                    <span className="hb-tag">{isSignedIn ? s.tagSignedIn : s.tag}</span>
+                    <h3>{isSignedIn ? s.titleSignedIn : s.title}</h3>
                     <div className="hb-steps">
                         <span className="hb-step">{s.step1}</span>
                         <span className="hb-arrow">→</span>
@@ -34,14 +36,19 @@ function SlideContent({ type, t }) {
                         <span className="hb-arrow">→</span>
                         <span className="hb-step">{s.step3}</span>
                     </div>
-                    <div className="hb-avatars">
-                        <span className="hb-av hb-av-1">陳</span>
-                        <span className="hb-av hb-av-2">林</span>
-                        <span className="hb-av hb-av-3">王</span>
-                        <span className="hb-av hb-av-more">+99</span>
-                        <span className="hb-avatars-label">{s.avatarsLabel} 🐝</span>
-                    </div>
-                    <span className="hb-cta">{s.cta}</span>
+                    {/* The avatar row used to show made-up names and "+99 位夥伴
+                        已完成". These are the site's real counts. */}
+                    {siteStats && siteStats.codeCount > 0 && (
+                        <div className="hb-avatars">
+                            <span className="hb-avatars-label">
+                                {t('banner.avatarWall.liveStats', {
+                                    codes: siteStats.codeCount,
+                                    platforms: siteStats.platformCount,
+                                })}{' '}🐝
+                            </span>
+                        </div>
+                    )}
+                    <span className="hb-cta">{isSignedIn ? s.ctaSignedIn : s.cta}</span>
                 </div>
                 <div className="hb-photo" aria-hidden="true">
                     <span className="hb-photo-bee">🍯</span>
@@ -87,7 +94,16 @@ function SlideContent({ type, t }) {
             </div>
             <div className="hb-mc-mid">{s.desc}</div>
             <div className="hb-mc-bottom">
-                <span className="hb-mc-rank">{s.rank}</span>
+                {/* "目前排名 #128" was a hardcoded number shown to everyone.
+                    Show the viewer's real contribution, or nothing. */}
+                <span className="hb-mc-rank">
+                    {isSignedIn && contributionStats
+                        ? t('banner.memberCard.yourContribution', {
+                            platforms: contributionStats.platformCount,
+                            codes: contributionStats.codeCount,
+                        })
+                        : s.rankPrompt}
+                </span>
                 <span className="hb-cta hb-cta-light">{s.cta}</span>
             </div>
         </div>
@@ -109,9 +125,31 @@ function ImageSlideContent({ slide }) {
     );
 }
 
-export default function HomeBanner({ slides: dbSlides = [], preview = false }) {
+export default function HomeBanner({ slides: dbSlides = [], preview = false, siteStats = null }) {
     const router = useRouter();
     const session = authClient.useSession();
+    const [contributionStats, setContributionStats] = useState(null);
+    const isSignedIn = Boolean(session.data?.user);
+
+    useEffect(() => {
+        if (!isSignedIn) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            setContributionStats(null);
+            return undefined;
+        }
+
+        let cancelled = false;
+        fetch('/api/referrals/stats')
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (!cancelled && data) setContributionStats(data.stats ?? data);
+            })
+            .catch(() => {});
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isSignedIn]);
     const { t } = useLanguage();
     const [activeIndex, setActiveIndex] = useState(0);
     const timerRef = useRef(null);
@@ -128,17 +166,17 @@ export default function HomeBanner({ slides: dbSlides = [], preview = false }) {
         setActiveIndex(((index % total) + total) % total);
     };
 
-    const startAutoplay = () => {
+    const startAutoplay = useCallback(() => {
         clearInterval(timerRef.current);
         timerRef.current = setInterval(() => {
             setActiveIndex((prev) => (prev + 1) % slides.length);
         }, AUTOPLAY_MS);
-    };
+    }, [slides.length]);
 
     useEffect(() => {
         startAutoplay();
         return () => clearInterval(timerRef.current);
-    }, [slides.length]);
+    }, [startAutoplay]);
 
     const handleDragStart = (clientX) => {
         dragStartX.current = clientX;
@@ -174,7 +212,11 @@ export default function HomeBanner({ slides: dbSlides = [], preview = false }) {
             >
                 {slides.map((slide) => (
                     <Link
-                        href={slide.href}
+                        href={
+                            slide.type === 'avatar-wall' && session.data?.user
+                                ? '/manageCode'
+                                : slide.href
+                        }
                         key={slide.id}
                         className="home-banner-slide"
                         onClick={(e) => {
@@ -190,7 +232,15 @@ export default function HomeBanner({ slides: dbSlides = [], preview = false }) {
                     >
                         {slide.imageSlide
                             ? <ImageSlideContent slide={slide.imageSlide} />
-                            : <SlideContent type={slide.type} t={t} />}
+                            : (
+                                <SlideContent
+                                    type={slide.type}
+                                    t={t}
+                                    isSignedIn={Boolean(session.data?.user)}
+                                    contributionStats={contributionStats}
+                                    siteStats={siteStats}
+                                />
+                            )}
                     </Link>
                 ))}
             </div>

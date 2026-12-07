@@ -3,9 +3,16 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { authClient } from '@/lib/auth-client';
-import { getAllReports, reactivateCode } from '@/lib/reportStore';
+import { fetchReportThreshold } from '@/lib/referralApi';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import DemoTour from '../components/DemoTour';
+import PlatformPicker from '../components/PlatformPicker';
+import {
+    validateInviteValue,
+    VALIDATION_MESSAGES,
+    looksLikeUrl,
+    extractCodeFromUrl,
+} from '@/lib/inviteCodeFormat';
 import './page.css';
 
 export default function ManageCodePage() {
@@ -29,8 +36,16 @@ export default function ManageCodePage() {
         sortBy: 'created_desc'
     });
 
-    const [reportRecords, setReportRecords] = useState({});
+    const [reportThreshold, setReportThreshold] = useState(null);
     const [inviteCodes, setInviteCodes] = useState([]);
+    // showAlert() was called in ten places but never defined, so every call threw
+    // a ReferenceError. On a successful add that threw before closeModal(), which
+    // is why the modal stayed open and users pressed 新增 again (-> duplicates).
+    const [alerts, setAlerts] = useState([]);
+    // Submit errors belong inside the modal, not in a toast that fades away
+    // while the user is still looking at the form.
+    const [formError, setFormError] = useState(null);
+    const [isSaving, setIsSaving] = useState(false);
     const [isLoadingCodes, setIsLoadingCodes] = useState(true);
     const [platforms, setPlatforms] = useState([]);
 
@@ -41,9 +56,16 @@ export default function ManageCodePage() {
     }, [router, session.isPending, session.data?.user]);
 
     useEffect(() => {
-        if (!session.data?.user) return;
-        setReportRecords(getAllReports());
-    }, [session.data?.user]);
+        let cancelled = false;
+        fetchReportThreshold()
+            .then((threshold) => {
+                if (!cancelled && threshold) setReportThreshold(threshold);
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     useEffect(() => {
         fetch('/api/referrals/platforms')
@@ -51,6 +73,43 @@ export default function ManageCodePage() {
             .then((data) => setPlatforms(data.platforms || []))
             .catch(() => setPlatforms([]));
     }, []);
+
+    // Scroll lock belongs in an effect: assigning to document.body from an
+    // event handler is what the react-hooks/immutability rule was flagging.
+    useEffect(() => {
+        if (!showModal) return undefined;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = '';
+        };
+    }, [showModal]);
+
+    const selectedPlatform = platforms.find((p) => p.id === formData.platform) || null;
+    const acceptsUrl = selectedPlatform
+        ? selectedPlatform.acceptsReferralUrl || !selectedPlatform.acceptsPlainCode
+        : true;
+    const acceptsCode = selectedPlatform
+        ? selectedPlatform.acceptsPlainCode || !selectedPlatform.acceptsReferralUrl
+        : true;
+
+    const codeFieldHint = (() => {
+        if (!selectedPlatform) return t('manageCode.modal.codeHelp');
+        if (selectedPlatform.codeHint) return selectedPlatform.codeHint;
+        if (selectedPlatform.codeExample) {
+            return t('manageCode.modal.codeExample', { example: selectedPlatform.codeExample });
+        }
+        if (!acceptsCode) return t('manageCode.modal.urlOnly');
+        if (!acceptsUrl) return t('manageCode.modal.codeOnly');
+        return t('manageCode.modal.codeOrUrl');
+    })();
+
+    const showAlert = (message, type = 'info') => {
+        const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        setAlerts((prev) => [...prev, { id, message, type }]);
+        setTimeout(() => {
+            setAlerts((prev) => prev.filter((a) => a.id !== id));
+        }, 4000);
+    };
 
     const formatDaysCreated = (createdAt, now) => {
         if (!createdAt) return 0;
@@ -70,7 +129,6 @@ export default function ManageCodePage() {
     });
 
     const loadInviteCodes = async () => {
-        setIsLoadingCodes(true);
         try {
             const res = await fetch('/api/referrals/mine');
             if (!res.ok) throw new Error('failed to load');
@@ -83,29 +141,56 @@ export default function ManageCodePage() {
         }
     };
 
+    // Fetching the user's codes when the session appears is exactly the
+    // "subscribe to an external system" case the rule allows; the setState
+    // happens in the fetch callback, not synchronously in the effect body.
     useEffect(() => {
         if (!session.data?.user) return;
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         loadInviteCodes();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [session.data?.user]);
 
-    const codes = inviteCodes.map((c) => {
-        const reports = reportRecords[c.id] || [];
-        const reportCount = reports.length;
-        const suspended = reportCount >= 5;
-        return {
-            id: c.id,
-            platform: c.platform,
-            code: c.code,
-            status: suspended ? 'suspended' : c.status,
-            usageCount: c.usageCount,
-            daysCreated: c.daysCreated,
-            lastUsed: c.lastUsedDisplay,
-            expiresAt: c.expiresAt,
-            reportCount,
-            reports,
+    // 'reported' is the status the server sets once enough distinct users have
+    // reported a code; the UI has always called that state 'suspended'.
+    const codes = inviteCodes.map((c) => ({
+        id: c.id,
+        platform: c.platform,
+        code: c.code,
+        status: c.status === 'reported' ? 'suspended' : c.status,
+        usageCount: c.usageCount,
+        daysCreated: c.daysCreated,
+        lastUsed: c.lastUsedDisplay,
+        expiresAt: c.expiresAt,
+        referralUrl: c.referralUrl || null,
+        activityDescription: c.activityDescription || '',
+        reportCount: c.reportCount || 0,
+        reports: c.reports || [],
+    }));
+
+    // The three filter controls used to be bound to inputs and nothing else:
+    // applyFilter() only showed a toast and the list never changed.
+    const visibleCodes = (() => {
+        const term = filterData.searchPlatform.trim().toLowerCase();
+
+        const filtered = codes.filter((code) => {
+            if (term && !`${code.platform} ${code.code || ''}`.toLowerCase().includes(term)) {
+                return false;
+            }
+            if (!filterData.filterStatus) return true;
+            if (filterData.filterStatus === 'reported') return code.status === 'suspended';
+            return code.status === filterData.filterStatus;
+        });
+
+        const sorters = {
+            created_desc: (a, b) => a.daysCreated - b.daysCreated,
+            created_asc: (a, b) => b.daysCreated - a.daysCreated,
+            usage_desc: (a, b) => b.usageCount - a.usageCount,
+            usage_asc: (a, b) => a.usageCount - b.usageCount,
         };
-    });
+
+        return [...filtered].sort(sorters[filterData.sortBy] || sorters.created_desc);
+    })();
 
     const [expandedReports, setExpandedReports] = useState({});
 
@@ -132,22 +217,23 @@ export default function ManageCodePage() {
     };
 
     // Handle platform selection
-    const handlePlatformChange = (e) => {
-        const value = e.target.value;
+    const handlePlatformChange = (value) => {
         setFormData(prev => ({
             ...prev,
             platform: value
         }));
         setShowCustomPlatform(value === 'other');
+        setFormError(null);
     };
 
-    // Handle invite code input formatting
+    // Only trim surrounding whitespace. The old version upper-cased the value
+    // and stripped everything outside [A-Z0-9], which destroyed case-sensitive
+    // codes, codes containing - or _, and any pasted referral URL.
     const handleInviteCodeChange = (e) => {
-        const value = e.target.value.toUpperCase();
-        const cleaned = value.replace(/[^A-Z0-9]/g, '');
+        const value = e.target.value.replace(/^\s+/, '');
         setFormData(prev => ({
             ...prev,
-            inviteCode: cleaned
+            inviteCode: value
         }));
     };
 
@@ -161,9 +247,9 @@ export default function ManageCodePage() {
             description: '',
             expiryDate: ''
         });
+        setFormError(null);
         setShowCustomPlatform(false);
         setShowModal(true);
-        document.body.style.overflow = 'hidden';
     };
 
     // Open edit modal
@@ -175,19 +261,19 @@ export default function ManageCodePage() {
         setFormData({
             platform: target.platform,
             customPlatform: '',
-            inviteCode: target.code,
-            description: '',
+            inviteCode: target.referralUrl || target.code || '',
+            description: target.activityDescription || '',
             expiryDate: target.expiresAt ? target.expiresAt.slice(0, 10) : ''
         });
+        setFormError(null);
         setShowCustomPlatform(false);
         setShowModal(true);
-        document.body.style.overflow = 'hidden';
     };
 
     // Close modal
     const closeModal = () => {
         setShowModal(false);
-        document.body.style.overflow = 'auto';
+        setFormError(null);
         setEditingCodeId(null);
         setShowCustomPlatform(false);
     };
@@ -230,38 +316,67 @@ export default function ManageCodePage() {
         }
     };
 
-    // Apply filter
-    const applyFilter = () => {
-        showAlert(t('manageCode.alerts.filterApplied'), 'info');
+    // Filtering is live as you type; this button resets it.
+    const resetFilter = () => {
+        setFilterData({ searchPlatform: '', filterStatus: '', sortBy: 'created_desc' });
     };
 
     // Form submission
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (isSaving) return;
 
-        const submitBtn = e.target.querySelector('button[type="submit"]');
-        const originalText = submitBtn.textContent;
+        setIsSaving(true);
+        setFormError(null);
 
-        submitBtn.textContent = t('manageCode.modal.saving');
-        submitBtn.disabled = true;
+        if (selectedPlatform) {
+            const check = validateInviteValue(
+                {
+                    acceptsPlainCode: selectedPlatform.acceptsPlainCode,
+                    acceptsReferralUrl: selectedPlatform.acceptsReferralUrl,
+                    codePattern: selectedPlatform.codePattern,
+                },
+                formData.inviteCode,
+            );
+
+            if (check.error) {
+                // Same module the API validates with; the server still decides.
+                setFormError(
+                    selectedPlatform.codeHint
+                        ? `${VALIDATION_MESSAGES[check.error]}（${selectedPlatform.codeHint}）`
+                        : VALIDATION_MESSAGES[check.error],
+                );
+                setIsSaving(false);
+                return;
+            }
+        }
+
+        const payload = {
+            value: formData.inviteCode.trim(),
+            expiresAt: formData.expiryDate || null,
+            activityDescription: formData.description.trim() || null,
+        };
 
         try {
             if (editingCodeId) {
                 const res = await fetch(`/api/referrals/mine/${editingCodeId}`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        code: formData.inviteCode,
-                        expiresAt: formData.expiryDate || null,
-                    }),
+                    body: JSON.stringify(payload),
                 });
-                if (!res.ok) throw new Error('failed');
-                const data = await res.json();
-                setInviteCodes((prev) => prev.map((c) => (c.id === editingCodeId ? withDisplayFields(data.inviteCode) : c)));
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    setFormError(data.message || t('manageCode.alerts.actionError'));
+                    return;
+                }
+
+                setInviteCodes((prev) =>
+                    prev.map((c) => (c.id === editingCodeId ? withDisplayFields(data.inviteCode) : c)),
+                );
 
                 const target = codes.find((c) => c.id === editingCodeId);
                 if (target?.status === 'suspended') {
-                    confirmStillValid(editingCodeId);
+                    await confirmStillValid(editingCodeId);
                 }
                 showAlert(t('manageCode.alerts.updatedSuccess'), 'success');
             } else {
@@ -270,27 +385,26 @@ export default function ManageCodePage() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
+                        ...payload,
                         platformId: isCustomPlatform ? null : formData.platform,
-                        platformName: isCustomPlatform ? formData.customPlatform : null,
-                        code: formData.inviteCode,
-                        expiresAt: formData.expiryDate || null,
+                        platformName: isCustomPlatform ? formData.customPlatform.trim() : null,
                     }),
                 });
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
-                    const err = await res.json().catch(() => null);
-                    throw new Error(err?.message || 'failed');
+                    setFormError(data.message || t('manageCode.alerts.actionError'));
+                    return;
                 }
-                const data = await res.json();
+
                 setInviteCodes((prev) => [withDisplayFields(data.inviteCode), ...prev]);
                 showAlert(t('manageCode.alerts.addedSuccess'), 'success');
             }
 
             closeModal();
-        } catch (err) {
-            showAlert(err.message && err.message !== 'failed' ? err.message : t('manageCode.alerts.actionError'), 'error');
+        } catch {
+            setFormError(t('manageCode.alerts.actionError'));
         } finally {
-            submitBtn.textContent = originalText;
-            submitBtn.disabled = false;
+            setIsSaving(false);
         }
     };
 
@@ -315,10 +429,22 @@ export default function ManageCodePage() {
         };
     }, []);
 
-    const confirmStillValid = (codeId) => {
-        reactivateCode(codeId);
-        setReportRecords(getAllReports());
-        showAlert(t('manageCode.alerts.reactivated'), 'success');
+    const confirmStillValid = async (codeId) => {
+        try {
+            const res = await fetch(`/api/referrals/mine/${codeId}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'reactivate' }),
+            });
+            if (!res.ok) throw new Error('failed');
+            const data = await res.json();
+            setInviteCodes((prev) =>
+                prev.map((c) => (c.id === codeId ? withDisplayFields(data.inviteCode) : c)),
+            );
+            showAlert(t('manageCode.alerts.reactivated'), 'success');
+        } catch {
+            showAlert(t('manageCode.alerts.actionError'), 'error');
+        }
     };
 
     // Get status class
@@ -348,6 +474,16 @@ export default function ManageCodePage() {
     return (
         <div className="manage-container">
             <DemoTour trigger={tourTrigger} />
+
+            {alerts.length > 0 && (
+                <div className="alert-stack" role="status" aria-live="polite">
+                    {alerts.map((alert) => (
+                        <div key={alert.id} className={`alert-toast alert-${alert.type}`}>
+                            {alert.message}
+                        </div>
+                    ))}
+                </div>
+            )}
 
             {/* 頁面標題 */}
             <div className="manage-header">
@@ -444,7 +580,7 @@ export default function ManageCodePage() {
                         </select>
                     </div>
                     <div className="filter-group">
-                        <button className="filter-btn" onClick={applyFilter}>{t('manageCode.filter.apply')}</button>
+                        <button className="filter-btn" onClick={resetFilter}>{t('manageCode.filter.reset')}</button>
                     </div>
                 </div>
             </div>
@@ -457,7 +593,10 @@ export default function ManageCodePage() {
                 {!isLoadingCodes && codes.length === 0 && (
                     <div className="empty-state">{t('manageCode.emptyState')}</div>
                 )}
-                {codes.map((code) => (
+                {!isLoadingCodes && codes.length > 0 && visibleCodes.length === 0 && (
+                    <div className="empty-state">{t('manageCode.filter.noMatch')}</div>
+                )}
+                {visibleCodes.map((code) => (
                     <div key={code.id} className={`code-card ${code.status === 'inactive' ? 'inactive' : ''} ${code.status === 'reported' ? 'reported' : ''} ${code.status === 'suspended' ? 'reported' : ''}`}>
                         <div className="code-header">
                             <div className="code-platform">{code.platform}</div>
@@ -468,11 +607,17 @@ export default function ManageCodePage() {
 
                         {code.status === 'suspended' && (
                             <div className="suspended-notice">
-                                {t('manageCode.suspendedNotice')}
+                                {t('manageCode.suspendedNotice', { count: code.reportCount })}
                             </div>
                         )}
 
-                        <div className="code-value">{code.code}</div>
+                        <div className={`code-value ${code.referralUrl ? 'code-value-url' : ''}`}>
+                            {code.referralUrl || code.code}
+                        </div>
+
+                        {code.activityDescription && (
+                            <div className="code-activity">{code.activityDescription}</div>
+                        )}
 
                         <div className="code-info">
                             <div className="info-item">
@@ -480,7 +625,7 @@ export default function ManageCodePage() {
                                 <div className="info-label">{t('manageCode.info.usageCount')}</div>
                             </div>
                             <div className="info-item">
-                                <div className="info-number" style={{ color: code.reportCount >= 5 ? '#dc3545' : code.reportCount > 0 ? '#f08030' : undefined }}>
+                                <div className="info-number" style={{ color: reportThreshold && code.reportCount >= reportThreshold ? '#dc3545' : code.reportCount > 0 ? '#f08030' : undefined }}>
                                     {code.reportCount}
                                 </div>
                                 <div className="info-label">{t('manageCode.info.reportCount')}</div>
@@ -514,7 +659,7 @@ export default function ManageCodePage() {
                         )}
 
                         <div className="code-actions" data-tour="actions">
-                            <button className="action-btn btn-edit" onClick={() => { editCode(code.id); if (code.status === 'suspended') confirmStillValid(code.id); }}>
+                            <button className="action-btn btn-edit" onClick={() => editCode(code.id)}>
                                 {t('manageCode.actions.edit')}
                             </button>
                             {code.status === 'suspended' ? (
@@ -560,28 +705,12 @@ export default function ManageCodePage() {
                             <>
                                 <div className="form-group">
                                     <label className="form-label" htmlFor="platform">{t('manageCode.modal.platformRequired')}</label>
-                                    <select
-                                        className="form-select"
-                                        name="platform"
+                                    <PlatformPicker
+                                        platforms={platforms}
                                         value={formData.platform}
                                         onChange={handlePlatformChange}
-                                        required
-                                    >
-                                        <option value="">{t('manageCode.modal.platformPlaceholder')}</option>
-                                        {Object.entries(
-                                            platforms.reduce((groups, p) => {
-                                                (groups[p.categoryName] ||= []).push(p);
-                                                return groups;
-                                            }, {})
-                                        ).map(([categoryName, platformsInCategory]) => (
-                                            <optgroup key={categoryName} label={categoryName}>
-                                                {platformsInCategory.map((p) => (
-                                                    <option key={p.id} value={p.id}>{p.name}</option>
-                                                ))}
-                                            </optgroup>
-                                        ))}
-                                        <option value="other">{t('manageCode.modal.other')}</option>
-                                    </select>
+                                        t={t}
+                                    />
                                     <div className="form-help">{t('manageCode.modal.platformHelp')}</div>
                                 </div>
 
@@ -604,17 +733,33 @@ export default function ManageCodePage() {
                         )}
 
                         <div className="form-group">
-                            <label className="form-label" htmlFor="inviteCode">{t('manageCode.modal.codeLabel')}</label>
+                            <label className="form-label" htmlFor="inviteCode">
+                                {acceptsCode ? t('manageCode.modal.codeLabel') : t('manageCode.modal.urlLabel')}
+                            </label>
                             <input
                                 type="text"
                                 className="form-input"
                                 name="inviteCode"
                                 value={formData.inviteCode}
                                 onChange={handleInviteCodeChange}
-                                placeholder={t('manageCode.modal.codePlaceholder')}
+                                placeholder={
+                                    acceptsCode
+                                        ? t('manageCode.modal.codePlaceholder')
+                                        : t('manageCode.modal.urlPlaceholder')
+                                }
                                 required
                             />
-                            <div className="form-help">{t('manageCode.modal.codeHelp')}</div>
+                            <div className="form-help">{codeFieldHint}</div>
+                            {looksLikeUrl(formData.inviteCode) && acceptsUrl && (
+                                <div className="form-help form-help-ok">
+                                    {t('manageCode.modal.urlDetected')}
+                                    {extractCodeFromUrl(formData.inviteCode) && (
+                                        <> · {t('manageCode.modal.codeDetected', {
+                                            code: extractCodeFromUrl(formData.inviteCode),
+                                        })}</>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         <div className="form-group">
@@ -641,12 +786,20 @@ export default function ManageCodePage() {
                             <div className="form-help">{t('manageCode.modal.expiryHelp')}</div>
                         </div>
 
+                        {formError && (
+                            <div className="form-error" role="alert">{formError}</div>
+                        )}
+
                         <div className="form-buttons">
-                            <button type="button" className="btn btn-secondary" onClick={closeModal}>
+                            <button type="button" className="btn btn-secondary" onClick={closeModal} disabled={isSaving}>
                                 {t('manageCode.modal.cancel')}
                             </button>
-                            <button type="submit" className="btn btn-primary">
-                                {editingCodeId ? t('manageCode.modal.submitEdit') : t('manageCode.modal.submitAdd')}
+                            <button type="submit" className="btn btn-primary" disabled={isSaving}>
+                                {isSaving
+                                    ? t('manageCode.modal.saving')
+                                    : editingCodeId
+                                        ? t('manageCode.modal.submitEdit')
+                                        : t('manageCode.modal.submitAdd')}
                             </button>
                         </div>
                     </form>

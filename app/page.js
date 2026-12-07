@@ -14,5 +14,17 @@ export default async function HomePage() {
     console.error('[home] failed to load banner slides, falling back to defaults', err);
   }
 
-  return <HomeClient initialPlatforms={platforms} bannerSlides={bannerSlides} />;
+  // Real site-wide counts for the banner, which used to show invented ones.
+  const siteStats = {
+    codeCount: platforms.reduce((sum, platform) => sum + (platform.codeCount || 0), 0),
+    platformCount: platforms.filter((platform) => (platform.codeCount || 0) > 0).length,
+  };
+
+  return (
+    <HomeClient
+      initialPlatforms={platforms}
+      bannerSlides={bannerSlides}
+      siteStats={siteStats}
+    />
+  );
 }

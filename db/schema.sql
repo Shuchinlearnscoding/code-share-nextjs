@@ -16,6 +16,9 @@ create table if not exists referral_platforms (
   status text not null default 'active',
   accepts_plain_code boolean not null default false,
   accepts_referral_url boolean not null default false,
+  code_pattern text,
+  code_example text,
+  code_hint text,
   is_popular boolean not null default false,
   code_count integer not null default 0,
   source_sheet text,
@@ -33,6 +36,7 @@ create table if not exists invite_codes (
   user_id text,
   code text,
   referral_url text,
+  activity_description text,
   raw_value text,
   display_type text not null default 'code',
   status text not null default 'active',
@@ -52,6 +56,22 @@ create table if not exists invite_codes (
   constraint invite_codes_status_check check (status in ('active', 'inactive', 'reported', 'deleted')),
   constraint invite_codes_verification_status_check check (verification_status in ('unverified', 'verified', 'rejected')),
   constraint invite_codes_has_value_check check (code is not null or referral_url is not null or raw_value is not null)
+);
+
+create table if not exists invite_code_reports (
+  id bigserial primary key,
+  invite_code_id text not null references invite_codes(id) on delete cascade,
+  reporter_user_id text not null,
+  reason text,
+  created_at timestamptz not null default now(),
+  constraint invite_code_reports_unique_reporter unique (invite_code_id, reporter_user_id)
+);
+
+create table if not exists app_settings (
+  key text primary key,
+  value jsonb not null,
+  updated_by text,
+  updated_at timestamptz not null default now()
 );
 
 create table if not exists referral_review_issues (
@@ -86,7 +106,12 @@ create index if not exists home_banner_slides_active_sort_idx on home_banner_sli
 create index if not exists referral_platforms_category_id_idx on referral_platforms(category_id);
 create index if not exists referral_platforms_status_idx on referral_platforms(status);
 create index if not exists referral_platforms_is_popular_idx on referral_platforms(is_popular);
+create unique index if not exists invite_codes_owner_platform_code_uniq
+  on invite_codes (user_id, platform_id, code)
+  where user_id is not null and code is not null and status <> 'deleted';
 create index if not exists invite_codes_platform_id_idx on invite_codes(platform_id);
 create index if not exists invite_codes_category_id_idx on invite_codes(category_id);
 create index if not exists invite_codes_status_idx on invite_codes(status);
 create index if not exists referral_review_issues_invite_code_id_idx on referral_review_issues(invite_code_id);
+create index if not exists invite_code_reports_invite_code_id_idx on invite_code_reports(invite_code_id);
+create index if not exists invite_code_reports_reporter_user_id_idx on invite_code_reports(reporter_user_id);

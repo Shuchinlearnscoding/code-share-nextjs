@@ -1,11 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
     fetchReferralMatch,
+    fetchReportThreshold,
+    reportInviteCode,
     sendReferralEvent,
 } from '@/lib/referralApi';
-import { hasReported, isSuspended, submitReport } from '@/lib/reportStore';
+import { authClient } from '@/lib/auth-client';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import HomeBanner from './components/HomeBanner';
 import './page.css';
@@ -32,8 +35,10 @@ function getDisplayValue(inviteCode, t) {
     return inviteCode.code || t('home.referralLinkFallback');
 }
 
-export default function HomeClient({ initialPlatforms = [], bannerSlides = [] }) {
+export default function HomeClient({ initialPlatforms = [], bannerSlides = [], siteStats = null }) {
     const { t } = useLanguage();
+    const session = authClient.useSession();
+    const isSignedIn = Boolean(session.data?.user);
     const [searchInput, setSearchInput] = useState('');
     const [platforms] = useState(initialPlatforms);
     const [suggestions, setSuggestions] = useState([]);
@@ -44,18 +49,37 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
     const [isLoading, setIsLoading] = useState(false);
     const [excludeIds, setExcludeIds] = useState([]);
     const [noMoreCodes, setNoMoreCodes] = useState(false);
+    const [missPlatformName, setMissPlatformName] = useState('');
 
-    // Report modal states: null | 'confirm' | 'reason'
+    // Report modal states: null | 'login' | 'confirm' | 'reason'
     const [reportStep, setReportStep] = useState(null);
     const [reportReason, setReportReason] = useState('');
+    const [isReporting, setIsReporting] = useState(false);
+    const [reportThreshold, setReportThreshold] = useState(null);
 
     const searchContainerRef = useRef(null);
     const resultSectionRef = useRef(null);
 
-    const popularPlatforms = useMemo(() => {
-        const popular = platforms.filter((platform) => platform.isPopular && platform.codeCount > 0);
-        return popular.length > 0 ? popular.slice(0, 8) : platforms.slice(0, 8);
-    }, [platforms]);
+    // The take-down threshold lives on the server; read it so the copy can
+    // never drift from the number actually enforced.
+    useEffect(() => {
+        let cancelled = false;
+        fetchReportThreshold()
+            .then((threshold) => {
+                if (!cancelled && threshold) setReportThreshold(threshold);
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    // Only platforms that actually have a code. The old fallback to
+    // platforms.slice(0, 8) meant 7 of the 8 tiles led to "找不到".
+    const popularPlatforms = useMemo(
+        () => platforms.filter((platform) => platform.codeCount > 0).slice(0, 8),
+        [platforms],
+    );
 
     const handleSearchInput = (value) => {
         setSearchInput(value);
@@ -66,8 +90,11 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
         }
 
         const searchTerm = value.toLowerCase();
+        // Platforms with codes first; ones we carry but have no code for are
+        // still listed, clearly marked, so the search does not look broken.
         const matches = platforms
             .filter((platform) => platform.name.toLowerCase().includes(searchTerm))
+            .sort((a, b) => (b.codeCount > 0 ? 1 : 0) - (a.codeCount > 0 ? 1 : 0))
             .slice(0, 8);
 
         setSuggestions(matches);
@@ -79,6 +106,7 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
         setShowSuggestions(false);
         setExcludeIds([]);
         setNoMoreCodes(false);
+        setMissPlatformName(platform.name);
         searchPlatform({ platformId: platform.id, excludeIds: [] });
     };
 
@@ -87,25 +115,10 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
         setNoMoreCodes(false);
 
         try {
+            // Suspended codes, and codes this visitor has already reported, are
+            // filtered out server-side, so whatever comes back is showable.
             const data = await fetchReferralMatch({ platformId, query, excludeIds: ids });
-            const code = data.inviteCode;
-
-            if (isSuspended(code.id)) {
-                // Skip suspended codes by adding to excludeIds and retrying
-                const newExcludeIds = [...ids, code.id];
-                setExcludeIds(newExcludeIds);
-                const retry = await fetchReferralMatch({ platformId, query, excludeIds: newExcludeIds }).catch(() => null);
-                if (!retry) {
-                    setCurrentInviteCode(null);
-                    setNoMoreCodes(true);
-                    displayResult();
-                    setIsLoading(false);
-                    return;
-                }
-                setCurrentInviteCode(retry.inviteCode);
-            } else {
-                setCurrentInviteCode(code);
-            }
+            setCurrentInviteCode(data.inviteCode);
 
             displayResult();
         } catch (error) {
@@ -121,6 +134,7 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
         const query = searchInput.trim();
         setExcludeIds([]);
         setNoMoreCodes(false);
+        setMissPlatformName(query);
         searchPlatform(query ? { query, excludeIds: [] } : { excludeIds: [] });
     };
 
@@ -171,10 +185,10 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
         searchPlatform({ platformId: currentInviteCode.platformId, excludeIds: newExcludeIds });
     };
 
-    // Step 1: open confirm dialog
+    // Step 1: ask for sign-in first, since reports are counted per account
     const openReportModal = () => {
-        setReportStep('confirm');
         setReportReason('');
+        setReportStep(isSignedIn ? 'confirm' : 'login');
     };
 
     // Step 2: move to reason input
@@ -184,40 +198,60 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
 
     // Step 3: submit report
     const handleReportSubmit = async () => {
-        if (!currentInviteCode) return;
+        if (!currentInviteCode || isReporting) return;
 
-        if (hasReported(currentInviteCode.id)) {
-            setReportStep(null);
-            showMessage(t('home.messages.alreadyReported'), 'info');
-            return;
-        }
+        setIsReporting(true);
 
-        const result = submitReport(currentInviteCode.id, reportReason.trim());
-        setReportStep(null);
-        setReportReason('');
-
-        if (!result.ok) {
-            showMessage(t('home.messages.alreadyReported'), 'info');
-            return;
-        }
-
+        let result;
         try {
-            await sendReferralEvent({
+            result = await reportInviteCode({
                 inviteCodeId: currentInviteCode.id,
-                eventType: 'reported',
                 reason: reportReason.trim(),
             });
         } catch {
-            // Non-blocking: event logging failure shouldn't block UX
+            setIsReporting(false);
+            showMessage(t('home.messages.actionFailed'), 'error');
+            return;
         }
 
-        if (result.suspended) {
-            showMessage(t('home.messages.reportedSuspended'), 'info');
+        setIsReporting(false);
+
+        if (!result.ok) {
+            if (result.status === 401) {
+                setReportStep('login');
+                return;
+            }
+
+            setReportStep(null);
+            setReportReason('');
+
+            if (result.data?.code === 'already_reported') {
+                showMessage(t('home.messages.alreadyReported'), 'info');
+            } else {
+                showMessage(result.data?.message || t('home.messages.actionFailed'), 'error');
+            }
+            return;
+        }
+
+        setReportStep(null);
+        setReportReason('');
+
+        const threshold = result.data.threshold ?? reportThreshold;
+
+        if (result.data.suspended) {
+            showMessage(t('home.messages.reportedSuspended', { threshold }), 'info');
         } else {
-            showMessage(t('home.messages.reportedCount', { count: result.count }), 'info');
+            showMessage(
+                t('home.messages.reportedCount', {
+                    count: result.data.reportCount,
+                    threshold,
+                }),
+                'info',
+            );
         }
 
-        // Move to next code, excluding this one
+        // Move to the next code. This one is now excluded server-side too, but
+        // keeping it in excludeIds avoids depending on read-after-write timing.
         const newExcludeIds = [...excludeIds, currentInviteCode.id];
         setExcludeIds(newExcludeIds);
 
@@ -264,7 +298,7 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
 
     return (
         <div>
-            <HomeBanner slides={bannerSlides} />
+            <HomeBanner slides={bannerSlides} siteStats={siteStats} />
 
             <section className="search-section">
                 <h2 className="search-title">{t('home.searchTitle')}</h2>
@@ -287,7 +321,11 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
                                 onClick={() => selectPlatform(platform)}
                             >
                                 {platform.name}
-                                <span className="suggestion-category">{platform.categoryName}</span>
+                                <span className="suggestion-category">
+                                    {platform.codeCount > 0
+                                        ? platform.categoryName
+                                        : t('home.platformWanted')}
+                                </span>
                             </div>
                         ))}
                     </div>
@@ -301,8 +339,10 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
                     <h3 className="platforms-title">{t('home.platformsTitle')}</h3>
                     <div className="platforms-grid">
                         {popularPlatforms.map((platform) => (
+                            // Real href so crawlers reach the platform pages;
+                            // a normal click still gets a code without leaving.
                             <a
-                                href="#"
+                                href={`/p/${platform.slug}`}
                                 key={platform.id}
                                 className="platform-item"
                                 onClick={(e) => {
@@ -323,7 +363,11 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
                 ref={resultSectionRef}
             >
                 {noMoreCodes && !currentInviteCode ? (
-                    <p className="no-codes-message">{t('home.noCodesMessage')}</p>
+                    <p className="no-codes-message">
+                        {missPlatformName
+                            ? t('home.noCodesForPlatform', { platform: missPlatformName })
+                            : t('home.noCodesMessage')}
+                    </p>
                 ) : currentInviteCode ? (
                     <>
                         <p className="result-title">
@@ -374,10 +418,21 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
             {reportStep && (
                 <div className="report-modal-overlay" onClick={(e) => { if (e.target.classList.contains('report-modal-overlay')) setReportStep(null); }}>
                     <div className="report-modal">
+                        {reportStep === 'login' && (
+                            <>
+                                <h3 className="report-modal-title">{t('home.report.loginTitle')}</h3>
+                                <p className="report-modal-desc">{t('home.report.loginDesc')}</p>
+                                <div className="report-modal-actions">
+                                    <button className="report-btn-cancel" onClick={() => setReportStep(null)}>{t('home.report.cancel')}</button>
+                                    <Link className="report-btn-login" href="/auth/login">{t('home.report.loginCta')}</Link>
+                                </div>
+                            </>
+                        )}
+
                         {reportStep === 'confirm' && (
                             <>
                                 <h3 className="report-modal-title">{t('home.report.confirmTitle')}</h3>
-                                <p className="report-modal-desc">{t('home.report.confirmDesc')}</p>
+                                <p className="report-modal-desc">{t('home.report.confirmDesc', { threshold: reportThreshold ?? '' })}</p>
                                 <div className="report-modal-actions">
                                     <button className="report-btn-cancel" onClick={() => setReportStep(null)}>{t('home.report.cancel')}</button>
                                     <button className="report-btn-confirm" onClick={handleReportConfirm}>{t('home.report.confirmReport')}</button>
@@ -398,7 +453,9 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
                                 />
                                 <div className="report-modal-actions">
                                     <button className="report-btn-cancel" onClick={() => setReportStep(null)}>{t('home.report.cancel')}</button>
-                                    <button className="report-btn-confirm" onClick={handleReportSubmit}>{t('home.report.submit')}</button>
+                                    <button className="report-btn-confirm" onClick={handleReportSubmit} disabled={isReporting}>
+                                        {isReporting ? t('home.report.submitting') : t('home.report.submit')}
+                                    </button>
                                 </div>
                             </>
                         )}

@@ -233,7 +233,6 @@ export default function AboutPage() {
 
                 <div style={{marginTop: '40px', paddingTop: '30px', borderTop: '1px solid #e0e0e0', color: '#666'}}>
                     <p><strong>{t('aboutUs.serviceHoursLabel')}</strong>{t('aboutUs.serviceHours')}</p>
-                    <p><strong>{t('aboutUs.addressLabel')}</strong>{t('aboutUs.address')}</p>
                 </div>
             </section>
         </div>

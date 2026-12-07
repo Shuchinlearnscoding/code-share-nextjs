@@ -43,7 +43,9 @@ export default function Header() {
   const pathname = usePathname()
   const { t } = useLanguage()
 
+  // Close the mobile menus whenever the route changes.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsMobileMenuOpen(false)
     setIsMobileMemberOpen(false)
   }, [pathname])
@@ -84,9 +86,16 @@ export default function Header() {
               onMouseEnter={() => setIsDropdownOpen(true)}
               onMouseLeave={() => setIsDropdownOpen(false)}
             >
-              <Link href="#" onClick={(e) => e.preventDefault()}>
+              {/* Opens the dropdown; it is not a link, so it must not be an
+                  anchor to "#" that does nothing on click. */}
+              <button
+                type="button"
+                className="member-dropdown-toggle"
+                aria-expanded={isDropdownOpen}
+                onClick={() => setIsDropdownOpen((open) => !open)}
+              >
                 {t('header.nav.memberArea')}
-              </Link>
+              </button>
               <div className={`dropdown-menu ${isDropdownOpen ? 'show' : ''}`}>
                 <Link
                   href="/profile"
