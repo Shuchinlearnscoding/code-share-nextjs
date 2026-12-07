@@ -4,6 +4,7 @@ import {
   setUserInviteCodeStatus,
   updateUserInviteCode,
   softDeleteUserInviteCode,
+  reactivateReportedInviteCode,
 } from '@/lib/referralData';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +25,10 @@ export async function PATCH(request, { params }) {
 
   let inviteCode;
 
-  if (body?.status) {
+  if (body?.action === 'reactivate') {
+    // Owner confirms the code still works: clears its reports and puts it back up.
+    inviteCode = await reactivateReportedInviteCode(user.id, id);
+  } else if (body?.status) {
     if (!['active', 'inactive'].includes(body.status)) {
       return NextResponse.json({ message: '無效的狀態' }, { status: 400 });
     }

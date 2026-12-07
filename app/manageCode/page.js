@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { authClient } from '@/lib/auth-client';
-import { getAllReports, reactivateCode } from '@/lib/reportStore';
+import { fetchReportThreshold } from '@/lib/referralApi';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import DemoTour from '../components/DemoTour';
 import './page.css';
@@ -29,7 +29,7 @@ export default function ManageCodePage() {
         sortBy: 'created_desc'
     });
 
-    const [reportRecords, setReportRecords] = useState({});
+    const [reportThreshold, setReportThreshold] = useState(null);
     const [inviteCodes, setInviteCodes] = useState([]);
     const [isLoadingCodes, setIsLoadingCodes] = useState(true);
     const [platforms, setPlatforms] = useState([]);
@@ -41,9 +41,16 @@ export default function ManageCodePage() {
     }, [router, session.isPending, session.data?.user]);
 
     useEffect(() => {
-        if (!session.data?.user) return;
-        setReportRecords(getAllReports());
-    }, [session.data?.user]);
+        let cancelled = false;
+        fetchReportThreshold()
+            .then((threshold) => {
+                if (!cancelled && threshold) setReportThreshold(threshold);
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     useEffect(() => {
         fetch('/api/referrals/platforms')
@@ -89,23 +96,20 @@ export default function ManageCodePage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [session.data?.user]);
 
-    const codes = inviteCodes.map((c) => {
-        const reports = reportRecords[c.id] || [];
-        const reportCount = reports.length;
-        const suspended = reportCount >= 5;
-        return {
-            id: c.id,
-            platform: c.platform,
-            code: c.code,
-            status: suspended ? 'suspended' : c.status,
-            usageCount: c.usageCount,
-            daysCreated: c.daysCreated,
-            lastUsed: c.lastUsedDisplay,
-            expiresAt: c.expiresAt,
-            reportCount,
-            reports,
-        };
-    });
+    // 'reported' is the status the server sets once enough distinct users have
+    // reported a code; the UI has always called that state 'suspended'.
+    const codes = inviteCodes.map((c) => ({
+        id: c.id,
+        platform: c.platform,
+        code: c.code,
+        status: c.status === 'reported' ? 'suspended' : c.status,
+        usageCount: c.usageCount,
+        daysCreated: c.daysCreated,
+        lastUsed: c.lastUsedDisplay,
+        expiresAt: c.expiresAt,
+        reportCount: c.reportCount || 0,
+        reports: c.reports || [],
+    }));
 
     const [expandedReports, setExpandedReports] = useState({});
 
@@ -261,7 +265,7 @@ export default function ManageCodePage() {
 
                 const target = codes.find((c) => c.id === editingCodeId);
                 if (target?.status === 'suspended') {
-                    confirmStillValid(editingCodeId);
+                    await confirmStillValid(editingCodeId);
                 }
                 showAlert(t('manageCode.alerts.updatedSuccess'), 'success');
             } else {
@@ -315,10 +319,22 @@ export default function ManageCodePage() {
         };
     }, []);
 
-    const confirmStillValid = (codeId) => {
-        reactivateCode(codeId);
-        setReportRecords(getAllReports());
-        showAlert(t('manageCode.alerts.reactivated'), 'success');
+    const confirmStillValid = async (codeId) => {
+        try {
+            const res = await fetch(`/api/referrals/mine/${codeId}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'reactivate' }),
+            });
+            if (!res.ok) throw new Error('failed');
+            const data = await res.json();
+            setInviteCodes((prev) =>
+                prev.map((c) => (c.id === codeId ? withDisplayFields(data.inviteCode) : c)),
+            );
+            showAlert(t('manageCode.alerts.reactivated'), 'success');
+        } catch {
+            showAlert(t('manageCode.alerts.actionError'), 'error');
+        }
     };
 
     // Get status class
@@ -468,7 +484,7 @@ export default function ManageCodePage() {
 
                         {code.status === 'suspended' && (
                             <div className="suspended-notice">
-                                {t('manageCode.suspendedNotice')}
+                                {t('manageCode.suspendedNotice', { count: code.reportCount })}
                             </div>
                         )}
 
@@ -480,7 +496,7 @@ export default function ManageCodePage() {
                                 <div className="info-label">{t('manageCode.info.usageCount')}</div>
                             </div>
                             <div className="info-item">
-                                <div className="info-number" style={{ color: code.reportCount >= 5 ? '#dc3545' : code.reportCount > 0 ? '#f08030' : undefined }}>
+                                <div className="info-number" style={{ color: reportThreshold && code.reportCount >= reportThreshold ? '#dc3545' : code.reportCount > 0 ? '#f08030' : undefined }}>
                                     {code.reportCount}
                                 </div>
                                 <div className="info-label">{t('manageCode.info.reportCount')}</div>
@@ -514,7 +530,7 @@ export default function ManageCodePage() {
                         )}
 
                         <div className="code-actions" data-tour="actions">
-                            <button className="action-btn btn-edit" onClick={() => { editCode(code.id); if (code.status === 'suspended') confirmStillValid(code.id); }}>
+                            <button className="action-btn btn-edit" onClick={() => editCode(code.id)}>
                                 {t('manageCode.actions.edit')}
                             </button>
                             {code.status === 'suspended' ? (
