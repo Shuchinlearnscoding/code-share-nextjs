@@ -1,0 +1,146 @@
+.platform-page {
+    background: white;
+    border-radius: 20px;
+    padding: 40px;
+    margin: 20px auto;
+    max-width: 820px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08);
+}
+
+.platform-breadcrumb {
+    font-size: 13px;
+    color: #6b7280;
+    margin-bottom: 14px;
+}
+
+.platform-breadcrumb a {
+    color: #0091AD;
+    text-decoration: none;
+}
+
+.platform-title {
+    font-size: 28px;
+    color: #023047;
+    margin: 0 0 12px;
+}
+
+.platform-summary {
+    color: #4b5563;
+    line-height: 1.8;
+    margin: 0 0 12px;
+}
+
+.platform-activity {
+    background: #f7fbfc;
+    border-left: 4px solid #0091AD;
+    padding: 12px 16px;
+    border-radius: 0 10px 10px 0;
+    color: #4b5563;
+    line-height: 1.7;
+    white-space: pre-wrap;
+}
+
+.platform-cta {
+    margin: 26px 0;
+}
+
+.platform-button {
+    display: inline-block;
+    padding: 12px 26px;
+    border: none;
+    border-radius: 25px;
+    background: #0091AD;
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    transition: background 0.2s ease;
+}
+
+.platform-button:hover:not(:disabled) {
+    background: #007a92;
+}
+
+.platform-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.platform-button.secondary {
+    background: white;
+    color: #0091AD;
+    border: 1.5px solid #0091AD;
+}
+
+.platform-code {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: #023047;
+    background: #f2f8fa;
+    border: 2px dashed #9fd3de;
+    border-radius: 14px;
+    padding: 18px;
+    text-align: center;
+    word-break: break-all;
+    margin-bottom: 16px;
+}
+
+.platform-result-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.platform-note,
+.platform-status {
+    margin-top: 14px;
+    font-size: 13px;
+    color: #6b7280;
+}
+
+.platform-note a {
+    color: #0091AD;
+}
+
+.platform-related {
+    border-top: 1px solid #eef0f2;
+    padding-top: 20px;
+    margin-top: 28px;
+}
+
+.platform-related h2 {
+    font-size: 16px;
+    color: #023047;
+    margin: 0 0 12px;
+}
+
+.platform-related ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 8px;
+}
+
+.platform-related li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 14px;
+}
+
+.platform-related a {
+    color: #0091AD;
+    text-decoration: none;
+}
+
+.platform-related a:hover {
+    text-decoration: underline;
+}
+
+.platform-related-count {
+    color: #9ca3af;
+    font-size: 13px;
+}

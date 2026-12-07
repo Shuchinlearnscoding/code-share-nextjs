@@ -339,8 +339,10 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [] })
                     <h3 className="platforms-title">{t('home.platformsTitle')}</h3>
                     <div className="platforms-grid">
                         {popularPlatforms.map((platform) => (
+                            // Real href so crawlers reach the platform pages;
+                            // a normal click still gets a code without leaving.
                             <a
-                                href="#"
+                                href={`/p/${platform.slug}`}
                                 key={platform.id}
                                 className="platform-item"
                                 onClick={(e) => {

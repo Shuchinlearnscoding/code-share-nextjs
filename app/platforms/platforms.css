@@ -1,0 +1,71 @@
+.platforms-page {
+    background: white;
+    border-radius: 20px;
+    padding: 40px;
+    margin: 20px auto;
+    max-width: 900px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08);
+}
+
+.platforms-page h1 {
+    font-size: 28px;
+    color: #023047;
+    margin: 0 0 10px;
+}
+
+.platforms-intro {
+    color: #6b7280;
+    line-height: 1.8;
+    margin: 0 0 26px;
+}
+
+.platforms-category {
+    margin-bottom: 26px;
+}
+
+.platforms-category h2 {
+    font-size: 16px;
+    color: #0091AD;
+    border-bottom: 2px solid #e4eef1;
+    padding-bottom: 6px;
+    margin: 0 0 12px;
+}
+
+.platforms-category ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 8px 20px;
+}
+
+.platforms-category li {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 14px;
+    padding: 4px 0;
+}
+
+.platforms-category a {
+    color: #023047;
+    text-decoration: none;
+}
+
+.platforms-category a:hover {
+    color: #0091AD;
+    text-decoration: underline;
+}
+
+.platforms-count {
+    color: #1d6b38;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.platforms-wanted {
+    color: #9ca3af;
+    font-size: 12px;
+    white-space: nowrap;
+}

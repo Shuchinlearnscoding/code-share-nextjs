@@ -6,6 +6,13 @@ import { authClient } from '@/lib/auth-client';
 import { fetchReportThreshold } from '@/lib/referralApi';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import DemoTour from '../components/DemoTour';
+import PlatformPicker from '../components/PlatformPicker';
+import {
+    validateInviteValue,
+    VALIDATION_MESSAGES,
+    looksLikeUrl,
+    extractCodeFromUrl,
+} from '@/lib/inviteCodeFormat';
 import './page.css';
 
 export default function ManageCodePage() {
@@ -77,6 +84,25 @@ export default function ManageCodePage() {
         };
     }, [showModal]);
 
+    const selectedPlatform = platforms.find((p) => p.id === formData.platform) || null;
+    const acceptsUrl = selectedPlatform
+        ? selectedPlatform.acceptsReferralUrl || !selectedPlatform.acceptsPlainCode
+        : true;
+    const acceptsCode = selectedPlatform
+        ? selectedPlatform.acceptsPlainCode || !selectedPlatform.acceptsReferralUrl
+        : true;
+
+    const codeFieldHint = (() => {
+        if (!selectedPlatform) return t('manageCode.modal.codeHelp');
+        if (selectedPlatform.codeHint) return selectedPlatform.codeHint;
+        if (selectedPlatform.codeExample) {
+            return t('manageCode.modal.codeExample', { example: selectedPlatform.codeExample });
+        }
+        if (!acceptsCode) return t('manageCode.modal.urlOnly');
+        if (!acceptsUrl) return t('manageCode.modal.codeOnly');
+        return t('manageCode.modal.codeOrUrl');
+    })();
+
     const showAlert = (message, type = 'info') => {
         const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         setAlerts((prev) => [...prev, { id, message, type }]);
@@ -136,6 +162,7 @@ export default function ManageCodePage() {
         daysCreated: c.daysCreated,
         lastUsed: c.lastUsedDisplay,
         expiresAt: c.expiresAt,
+        referralUrl: c.referralUrl || null,
         activityDescription: c.activityDescription || '',
         reportCount: c.reportCount || 0,
         reports: c.reports || [],
@@ -166,13 +193,13 @@ export default function ManageCodePage() {
     };
 
     // Handle platform selection
-    const handlePlatformChange = (e) => {
-        const value = e.target.value;
+    const handlePlatformChange = (value) => {
         setFormData(prev => ({
             ...prev,
             platform: value
         }));
         setShowCustomPlatform(value === 'other');
+        setFormError(null);
     };
 
     // Only trim surrounding whitespace. The old version upper-cased the value
@@ -210,7 +237,7 @@ export default function ManageCodePage() {
         setFormData({
             platform: target.platform,
             customPlatform: '',
-            inviteCode: target.code,
+            inviteCode: target.referralUrl || target.code || '',
             description: target.activityDescription || '',
             expiryDate: target.expiresAt ? target.expiresAt.slice(0, 10) : ''
         });
@@ -278,8 +305,30 @@ export default function ManageCodePage() {
         setIsSaving(true);
         setFormError(null);
 
+        if (selectedPlatform) {
+            const check = validateInviteValue(
+                {
+                    acceptsPlainCode: selectedPlatform.acceptsPlainCode,
+                    acceptsReferralUrl: selectedPlatform.acceptsReferralUrl,
+                    codePattern: selectedPlatform.codePattern,
+                },
+                formData.inviteCode,
+            );
+
+            if (check.error) {
+                // Same module the API validates with; the server still decides.
+                setFormError(
+                    selectedPlatform.codeHint
+                        ? `${VALIDATION_MESSAGES[check.error]}（${selectedPlatform.codeHint}）`
+                        : VALIDATION_MESSAGES[check.error],
+                );
+                setIsSaving(false);
+                return;
+            }
+        }
+
         const payload = {
-            code: formData.inviteCode.trim(),
+            value: formData.inviteCode.trim(),
             expiresAt: formData.expiryDate || null,
             activityDescription: formData.description.trim() || null,
         };
@@ -535,7 +584,9 @@ export default function ManageCodePage() {
                             </div>
                         )}
 
-                        <div className="code-value">{code.code}</div>
+                        <div className={`code-value ${code.referralUrl ? 'code-value-url' : ''}`}>
+                            {code.referralUrl || code.code}
+                        </div>
 
                         {code.activityDescription && (
                             <div className="code-activity">{code.activityDescription}</div>
@@ -627,28 +678,12 @@ export default function ManageCodePage() {
                             <>
                                 <div className="form-group">
                                     <label className="form-label" htmlFor="platform">{t('manageCode.modal.platformRequired')}</label>
-                                    <select
-                                        className="form-select"
-                                        name="platform"
+                                    <PlatformPicker
+                                        platforms={platforms}
                                         value={formData.platform}
                                         onChange={handlePlatformChange}
-                                        required
-                                    >
-                                        <option value="">{t('manageCode.modal.platformPlaceholder')}</option>
-                                        {Object.entries(
-                                            platforms.reduce((groups, p) => {
-                                                (groups[p.categoryName] ||= []).push(p);
-                                                return groups;
-                                            }, {})
-                                        ).map(([categoryName, platformsInCategory]) => (
-                                            <optgroup key={categoryName} label={categoryName}>
-                                                {platformsInCategory.map((p) => (
-                                                    <option key={p.id} value={p.id}>{p.name}</option>
-                                                ))}
-                                            </optgroup>
-                                        ))}
-                                        <option value="other">{t('manageCode.modal.other')}</option>
-                                    </select>
+                                        t={t}
+                                    />
                                     <div className="form-help">{t('manageCode.modal.platformHelp')}</div>
                                 </div>
 
@@ -671,17 +706,33 @@ export default function ManageCodePage() {
                         )}
 
                         <div className="form-group">
-                            <label className="form-label" htmlFor="inviteCode">{t('manageCode.modal.codeLabel')}</label>
+                            <label className="form-label" htmlFor="inviteCode">
+                                {acceptsCode ? t('manageCode.modal.codeLabel') : t('manageCode.modal.urlLabel')}
+                            </label>
                             <input
                                 type="text"
                                 className="form-input"
                                 name="inviteCode"
                                 value={formData.inviteCode}
                                 onChange={handleInviteCodeChange}
-                                placeholder={t('manageCode.modal.codePlaceholder')}
+                                placeholder={
+                                    acceptsCode
+                                        ? t('manageCode.modal.codePlaceholder')
+                                        : t('manageCode.modal.urlPlaceholder')
+                                }
                                 required
                             />
-                            <div className="form-help">{t('manageCode.modal.codeHelp')}</div>
+                            <div className="form-help">{codeFieldHint}</div>
+                            {looksLikeUrl(formData.inviteCode) && acceptsUrl && (
+                                <div className="form-help form-help-ok">
+                                    {t('manageCode.modal.urlDetected')}
+                                    {extractCodeFromUrl(formData.inviteCode) && (
+                                        <> · {t('manageCode.modal.codeDetected', {
+                                            code: extractCodeFromUrl(formData.inviteCode),
+                                        })}</>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         <div className="form-group">

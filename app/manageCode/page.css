@@ -742,3 +742,13 @@
     white-space: pre-wrap;
     word-break: break-word;
 }
+
+.form-help-ok {
+    color: #1d6b38;
+}
+
+.code-value-url {
+    font-size: 13px;
+    word-break: break-all;
+    line-height: 1.5;
+}
