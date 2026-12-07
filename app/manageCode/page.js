@@ -31,6 +31,14 @@ export default function ManageCodePage() {
 
     const [reportThreshold, setReportThreshold] = useState(null);
     const [inviteCodes, setInviteCodes] = useState([]);
+    // showAlert() was called in ten places but never defined, so every call threw
+    // a ReferenceError. On a successful add that threw before closeModal(), which
+    // is why the modal stayed open and users pressed 新增 again (-> duplicates).
+    const [alerts, setAlerts] = useState([]);
+    // Submit errors belong inside the modal, not in a toast that fades away
+    // while the user is still looking at the form.
+    const [formError, setFormError] = useState(null);
+    const [isSaving, setIsSaving] = useState(false);
     const [isLoadingCodes, setIsLoadingCodes] = useState(true);
     const [platforms, setPlatforms] = useState([]);
 
@@ -59,6 +67,24 @@ export default function ManageCodePage() {
             .catch(() => setPlatforms([]));
     }, []);
 
+    // Scroll lock belongs in an effect: assigning to document.body from an
+    // event handler is what the react-hooks/immutability rule was flagging.
+    useEffect(() => {
+        if (!showModal) return undefined;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = '';
+        };
+    }, [showModal]);
+
+    const showAlert = (message, type = 'info') => {
+        const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        setAlerts((prev) => [...prev, { id, message, type }]);
+        setTimeout(() => {
+            setAlerts((prev) => prev.filter((a) => a.id !== id));
+        }, 4000);
+    };
+
     const formatDaysCreated = (createdAt, now) => {
         if (!createdAt) return 0;
         const diffMs = now - new Date(createdAt).getTime();
@@ -77,7 +103,6 @@ export default function ManageCodePage() {
     });
 
     const loadInviteCodes = async () => {
-        setIsLoadingCodes(true);
         try {
             const res = await fetch('/api/referrals/mine');
             if (!res.ok) throw new Error('failed to load');
@@ -90,8 +115,12 @@ export default function ManageCodePage() {
         }
     };
 
+    // Fetching the user's codes when the session appears is exactly the
+    // "subscribe to an external system" case the rule allows; the setState
+    // happens in the fetch callback, not synchronously in the effect body.
     useEffect(() => {
         if (!session.data?.user) return;
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         loadInviteCodes();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [session.data?.user]);
@@ -107,6 +136,7 @@ export default function ManageCodePage() {
         daysCreated: c.daysCreated,
         lastUsed: c.lastUsedDisplay,
         expiresAt: c.expiresAt,
+        activityDescription: c.activityDescription || '',
         reportCount: c.reportCount || 0,
         reports: c.reports || [],
     }));
@@ -145,13 +175,14 @@ export default function ManageCodePage() {
         setShowCustomPlatform(value === 'other');
     };
 
-    // Handle invite code input formatting
+    // Only trim surrounding whitespace. The old version upper-cased the value
+    // and stripped everything outside [A-Z0-9], which destroyed case-sensitive
+    // codes, codes containing - or _, and any pasted referral URL.
     const handleInviteCodeChange = (e) => {
-        const value = e.target.value.toUpperCase();
-        const cleaned = value.replace(/[^A-Z0-9]/g, '');
+        const value = e.target.value.replace(/^\s+/, '');
         setFormData(prev => ({
             ...prev,
-            inviteCode: cleaned
+            inviteCode: value
         }));
     };
 
@@ -165,9 +196,9 @@ export default function ManageCodePage() {
             description: '',
             expiryDate: ''
         });
+        setFormError(null);
         setShowCustomPlatform(false);
         setShowModal(true);
-        document.body.style.overflow = 'hidden';
     };
 
     // Open edit modal
@@ -180,18 +211,18 @@ export default function ManageCodePage() {
             platform: target.platform,
             customPlatform: '',
             inviteCode: target.code,
-            description: '',
+            description: target.activityDescription || '',
             expiryDate: target.expiresAt ? target.expiresAt.slice(0, 10) : ''
         });
+        setFormError(null);
         setShowCustomPlatform(false);
         setShowModal(true);
-        document.body.style.overflow = 'hidden';
     };
 
     // Close modal
     const closeModal = () => {
         setShowModal(false);
-        document.body.style.overflow = 'auto';
+        setFormError(null);
         setEditingCodeId(null);
         setShowCustomPlatform(false);
     };
@@ -242,26 +273,33 @@ export default function ManageCodePage() {
     // Form submission
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (isSaving) return;
 
-        const submitBtn = e.target.querySelector('button[type="submit"]');
-        const originalText = submitBtn.textContent;
+        setIsSaving(true);
+        setFormError(null);
 
-        submitBtn.textContent = t('manageCode.modal.saving');
-        submitBtn.disabled = true;
+        const payload = {
+            code: formData.inviteCode.trim(),
+            expiresAt: formData.expiryDate || null,
+            activityDescription: formData.description.trim() || null,
+        };
 
         try {
             if (editingCodeId) {
                 const res = await fetch(`/api/referrals/mine/${editingCodeId}`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        code: formData.inviteCode,
-                        expiresAt: formData.expiryDate || null,
-                    }),
+                    body: JSON.stringify(payload),
                 });
-                if (!res.ok) throw new Error('failed');
-                const data = await res.json();
-                setInviteCodes((prev) => prev.map((c) => (c.id === editingCodeId ? withDisplayFields(data.inviteCode) : c)));
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    setFormError(data.message || t('manageCode.alerts.actionError'));
+                    return;
+                }
+
+                setInviteCodes((prev) =>
+                    prev.map((c) => (c.id === editingCodeId ? withDisplayFields(data.inviteCode) : c)),
+                );
 
                 const target = codes.find((c) => c.id === editingCodeId);
                 if (target?.status === 'suspended') {
@@ -274,27 +312,26 @@ export default function ManageCodePage() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
+                        ...payload,
                         platformId: isCustomPlatform ? null : formData.platform,
-                        platformName: isCustomPlatform ? formData.customPlatform : null,
-                        code: formData.inviteCode,
-                        expiresAt: formData.expiryDate || null,
+                        platformName: isCustomPlatform ? formData.customPlatform.trim() : null,
                     }),
                 });
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
-                    const err = await res.json().catch(() => null);
-                    throw new Error(err?.message || 'failed');
+                    setFormError(data.message || t('manageCode.alerts.actionError'));
+                    return;
                 }
-                const data = await res.json();
+
                 setInviteCodes((prev) => [withDisplayFields(data.inviteCode), ...prev]);
                 showAlert(t('manageCode.alerts.addedSuccess'), 'success');
             }
 
             closeModal();
-        } catch (err) {
-            showAlert(err.message && err.message !== 'failed' ? err.message : t('manageCode.alerts.actionError'), 'error');
+        } catch {
+            setFormError(t('manageCode.alerts.actionError'));
         } finally {
-            submitBtn.textContent = originalText;
-            submitBtn.disabled = false;
+            setIsSaving(false);
         }
     };
 
@@ -364,6 +401,16 @@ export default function ManageCodePage() {
     return (
         <div className="manage-container">
             <DemoTour trigger={tourTrigger} />
+
+            {alerts.length > 0 && (
+                <div className="alert-stack" role="status" aria-live="polite">
+                    {alerts.map((alert) => (
+                        <div key={alert.id} className={`alert-toast alert-${alert.type}`}>
+                            {alert.message}
+                        </div>
+                    ))}
+                </div>
+            )}
 
             {/* 頁面標題 */}
             <div className="manage-header">
@@ -489,6 +536,10 @@ export default function ManageCodePage() {
                         )}
 
                         <div className="code-value">{code.code}</div>
+
+                        {code.activityDescription && (
+                            <div className="code-activity">{code.activityDescription}</div>
+                        )}
 
                         <div className="code-info">
                             <div className="info-item">
@@ -657,12 +708,20 @@ export default function ManageCodePage() {
                             <div className="form-help">{t('manageCode.modal.expiryHelp')}</div>
                         </div>
 
+                        {formError && (
+                            <div className="form-error" role="alert">{formError}</div>
+                        )}
+
                         <div className="form-buttons">
-                            <button type="button" className="btn btn-secondary" onClick={closeModal}>
+                            <button type="button" className="btn btn-secondary" onClick={closeModal} disabled={isSaving}>
                                 {t('manageCode.modal.cancel')}
                             </button>
-                            <button type="submit" className="btn btn-primary">
-                                {editingCodeId ? t('manageCode.modal.submitEdit') : t('manageCode.modal.submitAdd')}
+                            <button type="submit" className="btn btn-primary" disabled={isSaving}>
+                                {isSaving
+                                    ? t('manageCode.modal.saving')
+                                    : editingCodeId
+                                        ? t('manageCode.modal.submitEdit')
+                                        : t('manageCode.modal.submitAdd')}
                             </button>
                         </div>
                     </form>

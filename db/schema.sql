@@ -33,6 +33,7 @@ create table if not exists invite_codes (
   user_id text,
   code text,
   referral_url text,
+  activity_description text,
   raw_value text,
   display_type text not null default 'code',
   status text not null default 'active',
@@ -102,6 +103,9 @@ create index if not exists home_banner_slides_active_sort_idx on home_banner_sli
 create index if not exists referral_platforms_category_id_idx on referral_platforms(category_id);
 create index if not exists referral_platforms_status_idx on referral_platforms(status);
 create index if not exists referral_platforms_is_popular_idx on referral_platforms(is_popular);
+create unique index if not exists invite_codes_owner_platform_code_uniq
+  on invite_codes (user_id, platform_id, code)
+  where user_id is not null and code is not null and status <> 'deleted';
 create index if not exists invite_codes_platform_id_idx on invite_codes(platform_id);
 create index if not exists invite_codes_category_id_idx on invite_codes(category_id);
 create index if not exists invite_codes_status_idx on invite_codes(status);

@@ -30,18 +30,34 @@ export async function POST(request) {
   const platformName = body?.platformName?.trim();
   const code = body?.code?.trim();
   const expiresAt = body?.expiresAt || null;
+  const activityDescription = body?.activityDescription?.trim() || null;
 
   if ((!platformId && !platformName) || !code) {
     return NextResponse.json({ message: '平台與邀請碼為必填' }, { status: 400 });
   }
 
-  const result = await createUserInviteCode(user.id, { platformId, platformName, code, expiresAt });
+  const result = await createUserInviteCode(user.id, {
+    platformId,
+    platformName,
+    code,
+    expiresAt,
+    activityDescription,
+  });
 
   if (result.error === 'platform_not_found') {
     return NextResponse.json({ message: '此平台尚未支援新增邀請碼，請選擇清單中的平台' }, { status: 400 });
   }
+  if (result.error === 'duplicate_code') {
+    return NextResponse.json(
+      { code: result.error, message: '您已經新增過這組邀請碼了' },
+      { status: 409 },
+    );
+  }
   if (result.error === 'limit_reached') {
-    return NextResponse.json({ message: '此平台的邀請碼已達上限（2 組）' }, { status: 409 });
+    return NextResponse.json(
+      { code: result.error, message: '此平台的邀請碼已達上限（2 組）' },
+      { status: 409 },
+    );
   }
 
   return NextResponse.json({ inviteCode: result.inviteCode }, { status: 201 });

@@ -16,17 +16,19 @@ const FALLBACK_SLIDES = [
 const AUTOPLAY_MS = 5000;
 const SWIPE_THRESHOLD = 50;
 
-function SlideContent({ type, t }) {
+function SlideContent({ type, t, isSignedIn = false }) {
     if (type === 'avatar-wall') {
         const s = t('banner.avatarWall');
+        // Signed-in visitors were still being told to 立即註冊 and sent to the
+        // sign-up page, which GuestOnly then bounced them back from.
         return (
             <div className="hb-slide hb-avatar-wall">
                 <div className="hb-hex hb-hex-1" aria-hidden="true" />
                 <div className="hb-hex hb-hex-2" aria-hidden="true" />
                 <div className="hb-hex hb-hex-3" aria-hidden="true" />
                 <div className="hb-text">
-                    <span className="hb-tag">{s.tag}</span>
-                    <h3>{s.title}</h3>
+                    <span className="hb-tag">{isSignedIn ? s.tagSignedIn : s.tag}</span>
+                    <h3>{isSignedIn ? s.titleSignedIn : s.title}</h3>
                     <div className="hb-steps">
                         <span className="hb-step">{s.step1}</span>
                         <span className="hb-arrow">→</span>
@@ -41,7 +43,7 @@ function SlideContent({ type, t }) {
                         <span className="hb-av hb-av-more">+99</span>
                         <span className="hb-avatars-label">{s.avatarsLabel} 🐝</span>
                     </div>
-                    <span className="hb-cta">{s.cta}</span>
+                    <span className="hb-cta">{isSignedIn ? s.ctaSignedIn : s.cta}</span>
                 </div>
                 <div className="hb-photo" aria-hidden="true">
                     <span className="hb-photo-bee">🍯</span>
@@ -174,7 +176,11 @@ export default function HomeBanner({ slides: dbSlides = [], preview = false }) {
             >
                 {slides.map((slide) => (
                     <Link
-                        href={slide.href}
+                        href={
+                            slide.type === 'avatar-wall' && session.data?.user
+                                ? '/manageCode'
+                                : slide.href
+                        }
                         key={slide.id}
                         className="home-banner-slide"
                         onClick={(e) => {
@@ -190,7 +196,7 @@ export default function HomeBanner({ slides: dbSlides = [], preview = false }) {
                     >
                         {slide.imageSlide
                             ? <ImageSlideContent slide={slide.imageSlide} />
-                            : <SlideContent type={slide.type} t={t} />}
+                            : <SlideContent type={slide.type} t={t} isSignedIn={Boolean(session.data?.user)} />}
                     </Link>
                 ))}
             </div>
