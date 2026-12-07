@@ -45,3 +45,7 @@ next-env.d.ts
 
 # database dumps (contain user data, session tokens and JWKS private keys)
 /backups/
+
+# generated reports and their screenshots (not source)
+/docs/*.pdf
+/docs/assets/
