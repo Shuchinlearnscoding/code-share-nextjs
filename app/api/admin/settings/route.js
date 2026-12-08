@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const admin = await getAdminUser();
   if (!admin) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
+    return NextResponse.json({ message: 'Not Found' }, { status: 404 });
   }
 
   return NextResponse.json({ settings: await getSettings() });
@@ -16,7 +16,7 @@ export async function GET() {
 export async function PATCH(request) {
   const admin = await getAdminUser();
   if (!admin) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
+    return NextResponse.json({ message: 'Not Found' }, { status: 404 });
   }
 
   const body = await request.json().catch(() => null);

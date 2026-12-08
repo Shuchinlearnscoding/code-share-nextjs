@@ -11,11 +11,19 @@ const SELECTORS = [
     '[data-tour="actions"]',
 ];
 
-export default function DemoTour({ trigger = 0 }) {
+// The buttons step 3 points at only exist once there is a code card, so it
+// falls back to the (empty) list where they will appear.
+const FALLBACK_SELECTORS = { 2: '[data-tour="codes-list"]' };
+
+export default function DemoTour({ trigger = 0, codeCount = 0 }) {
     const { t } = useLanguage();
     const tour = t('tour');
     const steps = useMemo(
-        () => SELECTORS.map((selector, i) => ({ selector, ...tour.steps[i] })),
+        () => SELECTORS.map((selector, i) => ({
+            selector,
+            fallback: FALLBACK_SELECTORS[i],
+            ...tour.steps[i],
+        })),
         [tour]
     );
     const [active, setActive] = useState(false);
@@ -42,8 +50,15 @@ export default function DemoTour({ trigger = 0 }) {
     useEffect(() => {
         if (!active) return undefined;
 
-        const target = document.querySelector(steps[stepIndex].selector);
-        if (!target) return undefined;
+        const { selector, fallback } = steps[stepIndex];
+        const target = document.querySelector(selector)
+            || (fallback && document.querySelector(fallback));
+        if (!target) {
+            // Never leave the highlight sitting on the previous step's element.
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            setRect(null);
+            return undefined;
+        }
 
         target.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
@@ -58,7 +73,8 @@ export default function DemoTour({ trigger = 0 }) {
             window.removeEventListener('resize', update);
             window.removeEventListener('scroll', update, true);
         };
-    }, [active, stepIndex, steps]);
+        // codeCount: re-measure if the cards arrive while a step is showing.
+    }, [active, stepIndex, steps, codeCount]);
 
     const finish = () => {
         markTourSeen();
@@ -106,7 +122,7 @@ export default function DemoTour({ trigger = 0 }) {
             <div className="tour-tooltip" style={{ ...tooltipStyle, width: tooltipWidth }}>
                 <span className="tour-step-badge">{stepIndex + 1} / {steps.length}</span>
                 <h4>{step.title}</h4>
-                <p>{step.text}</p>
+                <p>{codeCount === 0 && step.emptyText ? step.emptyText : step.text}</p>
                 <div className="tour-actions">
                     <button type="button" className="tour-btn-skip" onClick={finish}>{tour.skipShort}</button>
                     <button type="button" className="tour-btn-next" onClick={handleNext}>

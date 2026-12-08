@@ -1,4 +1,4 @@
-import { redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { getAdminUser } from '@/lib/adminAuth';
 import { getSettings, SETTING_DEFS } from '@/lib/appSettings';
 import SettingsAdminClient from './SettingsAdminClient';
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export default async function AdminSettingsPage() {
   const admin = await getAdminUser();
   if (!admin) {
-    redirect('/auth/login');
+    notFound();
   }
 
   let settings = null;

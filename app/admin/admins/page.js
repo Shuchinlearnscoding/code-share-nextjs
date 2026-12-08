@@ -1,4 +1,4 @@
-import { redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { getAdminUser, listAdmins } from '@/lib/adminAuth';
 import AdminsClient from './AdminsClient';
 import '../admin.css';
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export default async function AdminAdminsPage() {
   const admin = await getAdminUser();
   if (!admin) {
-    redirect('/auth/login');
+    notFound();
   }
 
   const admins = await listAdmins();

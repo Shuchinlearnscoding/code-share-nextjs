@@ -8,8 +8,8 @@ export default function robots() {
       {
         userAgent: '*',
         allow: '/',
-        // Member and admin areas have nothing to index and need a session.
-        disallow: ['/api/', '/admin', '/admin/', '/manageCode', '/profile', '/auth/', '/handler/'],
+        // Member areas have nothing to index and need a session.
+        disallow: ['/api/', '/manageCode', '/profile', '/auth/', '/handler/'],
       },
     ],
     sitemap: `${base}/sitemap.xml`,

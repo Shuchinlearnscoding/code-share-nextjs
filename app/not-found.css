@@ -1,0 +1,42 @@
+.not-found {
+    max-width: 480px;
+    margin: 40px auto;
+    padding: 40px 24px;
+    background: white;
+    border: 1px solid var(--ib-border);
+    border-radius: 20px;
+    box-shadow: 0 20px 40px rgba(2, 48, 71, 0.08);
+    text-align: center;
+}
+
+.not-found-code {
+    font-size: 56px;
+    font-weight: 800;
+    color: var(--ib-primary-dark);
+    line-height: 1.2;
+}
+
+.not-found-title {
+    font-size: 22px;
+    margin-bottom: 8px;
+}
+
+.not-found-text {
+    color: var(--ib-muted);
+    margin-bottom: 24px;
+}
+
+.not-found-home {
+    display: inline-block;
+    padding: 12px 28px;
+    border-radius: 25px;
+    background: var(--ib-primary-dark);
+    color: white;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.not-found svg {
+    display: block;
+    margin: 0 auto 8px;
+}
