@@ -29,6 +29,12 @@ export default async function AdminPage() {
             <span className="admin-nav-card-desc">檢舉自動下架門檻等營運參數，改完立即生效</span>
           </Link>
         </li>
+        <li>
+          <Link href="/admin/admins" className="admin-nav-card">
+            <span className="admin-nav-card-title">管理員</span>
+            <span className="admin-nav-card-desc">新增或移除可以進入後台的 Email</span>
+          </Link>
+        </li>
       </ul>
     </div>
   )

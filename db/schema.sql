@@ -115,3 +115,9 @@ create index if not exists invite_codes_status_idx on invite_codes(status);
 create index if not exists referral_review_issues_invite_code_id_idx on referral_review_issues(invite_code_id);
 create index if not exists invite_code_reports_invite_code_id_idx on invite_code_reports(invite_code_id);
 create index if not exists invite_code_reports_reporter_user_id_idx on invite_code_reports(reporter_user_id);
+
+create table if not exists admin_emails (
+  email text primary key check (email = lower(email)),
+  added_by text,
+  created_at timestamptz not null default now()
+);
