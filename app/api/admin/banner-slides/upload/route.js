@@ -11,7 +11,7 @@ const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/g
 export async function POST(request) {
   const admin = await getAdminUser();
   if (!admin) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
+    return NextResponse.json({ message: 'Not Found' }, { status: 404 });
   }
 
   const formData = await request.formData().catch(() => null);

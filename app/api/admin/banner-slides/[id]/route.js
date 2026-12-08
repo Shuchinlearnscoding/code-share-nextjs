@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export async function PATCH(request, { params }) {
   const admin = await getAdminUser();
   if (!admin) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
+    return NextResponse.json({ message: 'Not Found' }, { status: 404 });
   }
 
   const { id } = await params;
@@ -35,7 +35,7 @@ export async function PATCH(request, { params }) {
 export async function DELETE(_request, { params }) {
   const admin = await getAdminUser();
   if (!admin) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
+    return NextResponse.json({ message: 'Not Found' }, { status: 404 });
   }
 
   const { id } = await params;

@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const admin = await getAdminUser();
   if (!admin) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
+    return NextResponse.json({ message: 'Not Found' }, { status: 404 });
   }
 
   const slides = await listAllBannerSlides();
@@ -17,7 +17,7 @@ export async function GET() {
 export async function POST(request) {
   const admin = await getAdminUser();
   if (!admin) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
+    return NextResponse.json({ message: 'Not Found' }, { status: 404 });
   }
 
   const body = await request.json().catch(() => null);

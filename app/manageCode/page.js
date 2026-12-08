@@ -473,7 +473,7 @@ export default function ManageCodePage() {
 
     return (
         <div className="manage-container">
-            <DemoTour trigger={tourTrigger} />
+            <DemoTour trigger={tourTrigger} codeCount={visibleCodes.length} />
 
             {alerts.length > 0 && (
                 <div className="alert-stack" role="status" aria-live="polite">
@@ -586,7 +586,7 @@ export default function ManageCodePage() {
             </div>
 
             {/* 邀請碼列表 */}
-            <div className="codes-list">
+            <div className="codes-list" data-tour="codes-list">
                 {isLoadingCodes && (
                     <div className="empty-state">{t('manageCode.loading')}</div>
                 )}

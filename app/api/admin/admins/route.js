@@ -13,7 +13,7 @@ const ERRORS = {
 async function change(request, action) {
   const admin = await getAdminUser();
   if (!admin) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
+    return NextResponse.json({ message: 'Not Found' }, { status: 404 });
   }
 
   const body = await request.json().catch(() => null);
