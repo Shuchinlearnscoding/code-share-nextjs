@@ -1,0 +1,53 @@
+{
+  "batchLabel": "SYNTHETIC TEST FIXTURE - not real platforms, never import into production",
+  "entries": [
+    {
+      "name": "Example Pay",
+      "aliases": ["ExamplePay", "例子支付"],
+      "sourceUrl": "https://example.com/referral-program",
+      "categoryId": "finance",
+      "acceptsPlainCode": true,
+      "codePattern": "[A-Z0-9]{6}",
+      "codeExample": "ABC123",
+      "codeHint": "6 碼英數",
+      "icon": { "license": "press-kit", "sourceUrl": "https://example.com/press" }
+    },
+    {
+      "name": "Sample Travel",
+      "sourceUrl": "https://example.org/invite?utm_source=newsletter",
+      "categoryId": "travel",
+      "acceptsReferralUrl": true
+    },
+    {
+      "name": "  example   PAY ",
+      "sourceUrl": "https://example.com/duplicate"
+    },
+    {
+      "name": "Demo Grocer",
+      "aliases": ["SAMPLE travel"],
+      "sourceUrl": "https://example.net/"
+    },
+    {
+      "name": "Existing Bank",
+      "sourceUrl": "https://example.com/bank"
+    },
+    {
+      "name": "Typo Bnk",
+      "sourceUrl": "https://example.com/typo"
+    },
+    {
+      "name": "No Source",
+      "acceptsPlainCode": "true"
+    },
+    {
+      "name": "Unlicensed Icon",
+      "sourceUrl": "https://example.com/unlicensed",
+      "icon": { "license": "found-on-search", "sourceUrl": "https://example.com/logo.png" }
+    },
+    {
+      "name": "Shopmart",
+      "sourceUrl": "https://example.com/shopmart",
+      "iconUrl": "https://example.com/shopmart.png"
+    }
+  ]
+}

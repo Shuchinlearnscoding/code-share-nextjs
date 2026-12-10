@@ -18,6 +18,12 @@ export default async function AdminPage() {
 
       <ul className="admin-nav-list">
         <li>
+          <Link href="/admin/platforms" className="admin-nav-card">
+            <span className="admin-nav-card-title">平台管理與審核</span>
+            <span className="admin-nav-card-desc">審核使用者新增的平台、合併打錯字的申請、上傳平台圖示、查看所有平台</span>
+          </Link>
+        </li>
+        <li>
           <Link href="/admin/banner" className="admin-nav-card">
             <span className="admin-nav-card-title">首頁輪播圖片管理</span>
             <span className="admin-nav-card-desc">新增、編輯、排序、預覽首頁輪播圖片</span>

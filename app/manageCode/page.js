@@ -13,6 +13,7 @@ import {
     looksLikeUrl,
     extractCodeFromUrl,
 } from '@/lib/inviteCodeFormat';
+import { parseUseLimit } from '@/lib/codeAvailability';
 import './page.css';
 
 export default function ManageCodePage() {
@@ -27,7 +28,8 @@ export default function ManageCodePage() {
         customPlatform: '',
         inviteCode: '',
         description: '',
-        expiryDate: ''
+        expiryDate: '',
+        useLimit: ''
     });
     const [showCustomPlatform, setShowCustomPlatform] = useState(false);
     const [filterData, setFilterData] = useState({
@@ -117,15 +119,17 @@ export default function ManageCodePage() {
         return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
     };
 
-    const formatLastUsed = (lastUsedAt) => {
-        if (!lastUsedAt) return t('manageCode.info.notUsedYet');
-        return new Date(lastUsedAt).toLocaleDateString('zh-TW');
+    // Based on unique users, not the legacy last_used_at, which also moved on
+    // anonymous clicks and the owner's own clicks.
+    const formatLastUniqueUser = (lastUniqueUserAt) => {
+        if (!lastUniqueUserAt) return t('manageCode.info.noUniqueUsersYet');
+        return new Date(lastUniqueUserAt).toLocaleDateString('zh-TW');
     };
 
     const withDisplayFields = (c) => ({
         ...c,
         daysCreated: formatDaysCreated(c.createdAt, Date.now()),
-        lastUsedDisplay: formatLastUsed(c.lastUsedAt),
+        lastUniqueUserDisplay: formatLastUniqueUser(c.lastUniqueUserAt),
     });
 
     const loadInviteCodes = async () => {
@@ -158,14 +162,16 @@ export default function ManageCodePage() {
         platform: c.platform,
         code: c.code,
         status: c.status === 'reported' ? 'suspended' : c.status,
-        usageCount: c.usageCount,
+        uniqueUserCount: c.uniqueUserCount || 0,
         daysCreated: c.daysCreated,
-        lastUsed: c.lastUsedDisplay,
+        lastUniqueUser: c.lastUniqueUserDisplay,
         expiresAt: c.expiresAt,
         referralUrl: c.referralUrl || null,
         activityDescription: c.activityDescription || '',
         reportCount: c.reportCount || 0,
         reports: c.reports || [],
+        useLimit: c.useLimit ?? null,
+        exhaustedAt: c.exhaustedAt ?? null,
     }));
 
     // The three filter controls used to be bound to inputs and nothing else:
@@ -185,8 +191,8 @@ export default function ManageCodePage() {
         const sorters = {
             created_desc: (a, b) => a.daysCreated - b.daysCreated,
             created_asc: (a, b) => b.daysCreated - a.daysCreated,
-            usage_desc: (a, b) => b.usageCount - a.usageCount,
-            usage_asc: (a, b) => a.usageCount - b.usageCount,
+            usage_desc: (a, b) => b.uniqueUserCount - a.uniqueUserCount,
+            usage_asc: (a, b) => a.uniqueUserCount - b.uniqueUserCount,
         };
 
         return [...filtered].sort(sorters[filterData.sortBy] || sorters.created_desc);
@@ -245,7 +251,8 @@ export default function ManageCodePage() {
             customPlatform: '',
             inviteCode: '',
             description: '',
-            expiryDate: ''
+            expiryDate: '',
+            useLimit: ''
         });
         setFormError(null);
         setShowCustomPlatform(false);
@@ -263,7 +270,8 @@ export default function ManageCodePage() {
             customPlatform: '',
             inviteCode: target.referralUrl || target.code || '',
             description: target.activityDescription || '',
-            expiryDate: target.expiresAt ? target.expiresAt.slice(0, 10) : ''
+            expiryDate: target.expiresAt ? target.expiresAt.slice(0, 10) : '',
+            useLimit: target.useLimit ? String(target.useLimit) : ''
         });
         setFormError(null);
         setShowCustomPlatform(false);
@@ -351,10 +359,18 @@ export default function ManageCodePage() {
             }
         }
 
+        const useLimit = parseUseLimit(formData.useLimit);
+        if (useLimit.error) {
+            setFormError(t('manageCode.useLimit.invalid'));
+            setIsSaving(false);
+            return;
+        }
+
         const payload = {
             value: formData.inviteCode.trim(),
             expiresAt: formData.expiryDate || null,
             activityDescription: formData.description.trim() || null,
+            useLimit: useLimit.value,
         };
 
         try {
@@ -447,6 +463,31 @@ export default function ManageCodePage() {
         }
     };
 
+    // Only the owner can say a limited code is used up; visitors copying it
+    // never mark it, because a copy is not a confirmed redemption.
+    const setExhausted = async (codeId, exhausted) => {
+        if (exhausted && !confirm(t('manageCode.useLimit.confirmMarkExhausted'))) return;
+
+        try {
+            const res = await fetch(`/api/referrals/mine/${codeId}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: exhausted ? 'markExhausted' : 'unmarkExhausted' }),
+            });
+            if (!res.ok) throw new Error('failed');
+            const data = await res.json();
+            setInviteCodes((prev) =>
+                prev.map((c) => (c.id === codeId ? withDisplayFields(data.inviteCode) : c)),
+            );
+            showAlert(
+                exhausted ? t('manageCode.useLimit.markedExhausted') : t('manageCode.useLimit.unmarkedExhausted'),
+                'success',
+            );
+        } catch {
+            showAlert(t('manageCode.alerts.actionError'), 'error');
+        }
+    };
+
     // Get status class
     const getStatusClass = (status) => {
         switch (status) {
@@ -510,8 +551,10 @@ export default function ManageCodePage() {
                         <div className="stat-label">{t('manageCode.stats.active')}</div>
                     </div>
                     <div className="stat-item">
-                        <div className="stat-number">{codes.reduce((sum, c) => sum + c.usageCount, 0)}</div>
-                        <div className="stat-label">{t('manageCode.stats.totalUsage')}</div>
+                        <div className="stat-number">{codes.reduce((sum, c) => sum + c.uniqueUserCount, 0)}</div>
+                        <div className="stat-label" title={t('manageCode.uniqueUsersHelp')}>
+                            {t('manageCode.stats.totalUniqueUsers')}
+                        </div>
                     </div>
                     <div className="stat-item">
                         <div className="stat-number">{codes.filter(c => c.reportCount > 0).length}</div>
@@ -522,6 +565,7 @@ export default function ManageCodePage() {
                         <div className="stat-label">{t('manageCode.stats.suspended')}</div>
                     </div>
                 </div>
+                <p className="stats-note">{t('manageCode.uniqueUsersHelp')}</p>
             </div>
 
             {/* 警告提示 */}
@@ -619,10 +663,30 @@ export default function ManageCodePage() {
                             <div className="code-activity">{code.activityDescription}</div>
                         )}
 
+                        {(code.useLimit || code.exhaustedAt) && (
+                            <div className="code-use-limit">
+                                {code.useLimit && (
+                                    <span className="use-limit-badge">
+                                        {t('manageCode.useLimit.badge', { limit: code.useLimit })}
+                                    </span>
+                                )}
+                                {code.exhaustedAt && (
+                                    <span className="use-limit-badge exhausted">
+                                        {t('manageCode.useLimit.exhaustedBadge')}
+                                    </span>
+                                )}
+                                {code.exhaustedAt && (
+                                    <div className="use-limit-notice">{t('manageCode.useLimit.exhaustedNotice')}</div>
+                                )}
+                            </div>
+                        )}
+
                         <div className="code-info">
                             <div className="info-item">
-                                <div className="info-number">{code.usageCount}</div>
-                                <div className="info-label">{t('manageCode.info.usageCount')}</div>
+                                <div className="info-number">{code.uniqueUserCount}</div>
+                                <div className="info-label" title={t('manageCode.uniqueUsersHelp')}>
+                                    {t('manageCode.info.uniqueUsers')}
+                                </div>
                             </div>
                             <div className="info-item">
                                 <div className="info-number" style={{ color: reportThreshold && code.reportCount >= reportThreshold ? '#dc3545' : code.reportCount > 0 ? '#f08030' : undefined }}>
@@ -635,8 +699,8 @@ export default function ManageCodePage() {
                                 <div className="info-label">{t('manageCode.info.daysCreated')}</div>
                             </div>
                             <div className="info-item">
-                                <div className="info-number">{code.lastUsed}</div>
-                                <div className="info-label">{t('manageCode.info.lastUsed')}</div>
+                                <div className="info-number">{code.lastUniqueUser}</div>
+                                <div className="info-label">{t('manageCode.info.lastUniqueUser')}</div>
                             </div>
                         </div>
 
@@ -672,6 +736,13 @@ export default function ManageCodePage() {
                                     onClick={() => toggleCode(code.id)}
                                 >
                                     {code.status === 'active' ? t('manageCode.actions.deactivate') : t('manageCode.actions.reactivate')}
+                                </button>
+                            )}
+                            {(code.useLimit || code.exhaustedAt) && (
+                                <button className="action-btn btn-toggle" onClick={() => setExhausted(code.id, !code.exhaustedAt)}>
+                                    {code.exhaustedAt
+                                        ? t('manageCode.useLimit.unmarkExhausted')
+                                        : t('manageCode.useLimit.markExhausted')}
                                 </button>
                             )}
                             <button className="action-btn btn-delete" onClick={() => deleteCode(code.id)}>
@@ -784,6 +855,23 @@ export default function ManageCodePage() {
                                 onChange={handleInputChange}
                             />
                             <div className="form-help">{t('manageCode.modal.expiryHelp')}</div>
+                        </div>
+
+                        <div className="form-group">
+                            <label className="form-label" htmlFor="useLimit">{t('manageCode.useLimit.label')}</label>
+                            <input
+                                type="number"
+                                className="form-input"
+                                id="useLimit"
+                                name="useLimit"
+                                min="1"
+                                max="1000"
+                                step="1"
+                                value={formData.useLimit}
+                                onChange={handleInputChange}
+                                placeholder={t('manageCode.useLimit.placeholder')}
+                            />
+                            <div className="form-help">{t('manageCode.useLimit.help')}</div>
                         </div>
 
                         {formError && (
