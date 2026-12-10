@@ -73,6 +73,22 @@
     border: 1.5px solid #0091AD;
 }
 
+.platform-button.danger {
+    background: white;
+    color: #c0392b;
+    border: 1.5px solid #e4b4ae;
+}
+
+.platform-button.danger:hover:not(:disabled) {
+    background: #fdecea;
+}
+
+.platform-loading {
+    color: #6b7280;
+    font-size: 14px;
+    margin: 0;
+}
+
 .platform-code {
     font-size: 24px;
     font-weight: 700;

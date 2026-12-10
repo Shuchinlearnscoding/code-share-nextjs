@@ -5,12 +5,12 @@ import Link from 'next/link';
 import {
     fetchReferralMatch,
     fetchReportThreshold,
-    reportInviteCode,
     sendReferralEvent,
 } from '@/lib/referralApi';
 import { authClient } from '@/lib/auth-client';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import HomeBanner from './components/HomeBanner';
+import ReportCodeModal from './components/ReportCodeModal';
 import './page.css';
 
 const platformIcons = {
@@ -53,8 +53,6 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [], s
 
     // Report modal states: null | 'login' | 'confirm' | 'reason'
     const [reportStep, setReportStep] = useState(null);
-    const [reportReason, setReportReason] = useState('');
-    const [isReporting, setIsReporting] = useState(false);
     const [reportThreshold, setReportThreshold] = useState(null);
 
     const searchContainerRef = useRef(null);
@@ -187,88 +185,24 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [], s
 
     // Step 1: ask for sign-in first, since reports are counted per account
     const openReportModal = () => {
-        setReportReason('');
         setReportStep(isSignedIn ? 'confirm' : 'login');
     };
 
-    // Step 2: move to reason input
-    const handleReportConfirm = () => {
-        setReportStep('reason');
-    };
+    // The dialog does the posting; this only reacts to a successful report.
+    const handleReported = (data) => {
+        const threshold = data.threshold ?? reportThreshold;
 
-    // Step 3: submit report
-    const handleReportSubmit = async () => {
-        if (!currentInviteCode || isReporting) return;
-
-        setIsReporting(true);
-
-        let result;
-        try {
-            result = await reportInviteCode({
-                inviteCodeId: currentInviteCode.id,
-                reason: reportReason.trim(),
-            });
-        } catch {
-            setIsReporting(false);
-            showMessage(t('home.messages.actionFailed'), 'error');
-            return;
-        }
-
-        setIsReporting(false);
-
-        if (!result.ok) {
-            if (result.status === 401) {
-                setReportStep('login');
-                return;
-            }
-
-            setReportStep(null);
-            setReportReason('');
-
-            if (result.data?.code === 'already_reported') {
-                showMessage(t('home.messages.alreadyReported'), 'info');
-            } else {
-                showMessage(result.data?.message || t('home.messages.actionFailed'), 'error');
-            }
-            return;
-        }
-
-        setReportStep(null);
-        setReportReason('');
-
-        const threshold = result.data.threshold ?? reportThreshold;
-
-        if (result.data.suspended) {
+        if (data.suspended) {
             showMessage(t('home.messages.reportedSuspended', { threshold }), 'info');
         } else {
             showMessage(
-                t('home.messages.reportedCount', {
-                    count: result.data.reportCount,
-                    threshold,
-                }),
+                t('home.messages.reportedCount', { count: data.reportCount, threshold }),
                 'info',
             );
         }
 
-        // Move to the next code. This one is now excluded server-side too, but
-        // keeping it in excludeIds avoids depending on read-after-write timing.
-        const newExcludeIds = [...excludeIds, currentInviteCode.id];
-        setExcludeIds(newExcludeIds);
-
-        try {
-            const data = await fetchReferralMatch({
-                platformId: currentInviteCode.platformId,
-                excludeIds: newExcludeIds,
-            });
-            setCurrentInviteCode(data.inviteCode);
-            displayResult();
-        } catch {
-            setCurrentInviteCode(null);
-            setNoMoreCodes(true);
-            displayResult();
-        }
+        getNextCode();
     };
-
     const showMessage = (text, type) => {
         setMessage({ text, type });
 
@@ -414,54 +348,14 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [], s
                 </div>
             )}
 
-            {/* Report Modal */}
-            {reportStep && (
-                <div className="report-modal-overlay" onClick={(e) => { if (e.target.classList.contains('report-modal-overlay')) setReportStep(null); }}>
-                    <div className="report-modal">
-                        {reportStep === 'login' && (
-                            <>
-                                <h3 className="report-modal-title">{t('home.report.loginTitle')}</h3>
-                                <p className="report-modal-desc">{t('home.report.loginDesc')}</p>
-                                <div className="report-modal-actions">
-                                    <button className="report-btn-cancel" onClick={() => setReportStep(null)}>{t('home.report.cancel')}</button>
-                                    <Link className="report-btn-login" href="/auth/login">{t('home.report.loginCta')}</Link>
-                                </div>
-                            </>
-                        )}
-
-                        {reportStep === 'confirm' && (
-                            <>
-                                <h3 className="report-modal-title">{t('home.report.confirmTitle')}</h3>
-                                <p className="report-modal-desc">{t('home.report.confirmDesc', { threshold: reportThreshold ?? '' })}</p>
-                                <div className="report-modal-actions">
-                                    <button className="report-btn-cancel" onClick={() => setReportStep(null)}>{t('home.report.cancel')}</button>
-                                    <button className="report-btn-confirm" onClick={handleReportConfirm}>{t('home.report.confirmReport')}</button>
-                                </div>
-                            </>
-                        )}
-
-                        {reportStep === 'reason' && (
-                            <>
-                                <h3 className="report-modal-title">{t('home.report.reasonTitle')}</h3>
-                                <p className="report-modal-desc">{t('home.report.reasonDesc')}</p>
-                                <textarea
-                                    className="report-reason-input"
-                                    value={reportReason}
-                                    onChange={(e) => setReportReason(e.target.value)}
-                                    placeholder={t('home.report.reasonPlaceholder')}
-                                    rows={4}
-                                />
-                                <div className="report-modal-actions">
-                                    <button className="report-btn-cancel" onClick={() => setReportStep(null)}>{t('home.report.cancel')}</button>
-                                    <button className="report-btn-confirm" onClick={handleReportSubmit} disabled={isReporting}>
-                                        {isReporting ? t('home.report.submitting') : t('home.report.submit')}
-                                    </button>
-                                </div>
-                            </>
-                        )}
-                    </div>
-                </div>
-            )}
+            <ReportCodeModal
+                step={reportStep}
+                onStepChange={setReportStep}
+                inviteCodeId={currentInviteCode?.id}
+                threshold={reportThreshold}
+                onReported={handleReported}
+                onFailed={({ message }) => showMessage(message, 'error')}
+            />
         </div>
     );
 }

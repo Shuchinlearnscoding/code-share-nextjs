@@ -117,7 +117,7 @@ export default async function PlatformPage({ params }) {
 
       <p className="platform-summary">
         {platform.codeCount > 0
-          ? `目前有 ${platform.codeCount} 組可用的${platform.name}邀請碼。按下按鈕即可隨機取得一組，用不了的話可以回報，我們會自動下架。`
+          ? `目前有 ${platform.codeCount} 組可用的${platform.name}邀請碼，下面會隨機顯示一組。用不了的話可以回報，回報的人夠多就會自動下架。`
           : `我們還沒有${platform.name}的邀請碼。如果你手上有，歡迎分享給其他人。`}
       </p>
 
