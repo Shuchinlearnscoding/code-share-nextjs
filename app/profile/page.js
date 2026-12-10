@@ -271,8 +271,13 @@ function ProfileEditContent() {
                         <div className="stat-label">已提供邀請碼</div>
                     </div>
                     <div className="stat-item">
-                        <div className="stat-number">{statValue(stats?.usageCount)}</div>
-                        <div className="stat-label">總使用次數</div>
+                        <div className="stat-number">{statValue(stats?.uniqueUserCount)}</div>
+                        <div
+                            className="stat-label"
+                            title="有多少位已登入的其他使用者複製過你的邀請碼或開啟過推薦連結，每人每組只算一次；不代表對方已完成註冊或兌換。"
+                        >
+                            不重複使用人數
+                        </div>
                     </div>
                     <div className="stat-item">
                         <div className="stat-number">{statValue(stats?.reportCount)}</div>

@@ -49,6 +49,8 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [], s
     const [isLoading, setIsLoading] = useState(false);
     const [excludeIds, setExcludeIds] = useState([]);
     const [noMoreCodes, setNoMoreCodes] = useState(false);
+    // True when "try another" found nothing else: no other code is shown.
+    const [noOtherCode, setNoOtherCode] = useState(false);
     const [missPlatformName, setMissPlatformName] = useState('');
 
     // Report modal states: null | 'login' | 'confirm' | 'reason'
@@ -124,6 +126,7 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [], s
         } catch (error) {
             setCurrentInviteCode(null);
             setNoMoreCodes(true);
+            setNoOtherCode(ids.length > 0);
             displayResult();
         } finally {
             setIsLoading(false);
@@ -154,12 +157,16 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [], s
     const useCode = async () => {
         if (!currentInviteCode) return;
 
-        try {
-            await sendReferralEvent({
-                inviteCodeId: currentInviteCode.id,
-                eventType: 'used',
-            });
+        // Recording is best-effort and never blocks copying or opening the
+        // link. The server counts signed-in non-owners once per code;
+        // anonymous visitors just get the normal behaviour. Not awaiting it
+        // also keeps window.open/clipboard inside the click.
+        sendReferralEvent({
+            inviteCodeId: currentInviteCode.id,
+            eventType: 'used',
+        }).catch(() => {});
 
+        try {
             if (currentInviteCode.referralUrl) {
                 window.open(currentInviteCode.referralUrl, '_blank', 'noopener,noreferrer');
                 showMessage(t('home.messages.linkOpened'), 'success');
@@ -182,6 +189,7 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [], s
         if (!currentInviteCode?.platformId) return;
         const newExcludeIds = [...excludeIds, currentInviteCode.id];
         setExcludeIds(newExcludeIds);
+        setMissPlatformName(currentInviteCode.platformName);
         searchPlatform({ platformId: currentInviteCode.platformId, excludeIds: newExcludeIds });
     };
 
@@ -265,6 +273,8 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [], s
         } catch {
             setCurrentInviteCode(null);
             setNoMoreCodes(true);
+            setNoOtherCode(true);
+            setMissPlatformName(currentInviteCode.platformName);
             displayResult();
         }
     };
@@ -364,9 +374,11 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [], s
             >
                 {noMoreCodes && !currentInviteCode ? (
                     <p className="no-codes-message">
-                        {missPlatformName
-                            ? t('home.noCodesForPlatform', { platform: missPlatformName })
-                            : t('home.noCodesMessage')}
+                        {noOtherCode && missPlatformName
+                            ? t('home.noOtherCodes', { platform: missPlatformName })
+                            : missPlatformName
+                                ? t('home.noCodesForPlatform', { platform: missPlatformName })
+                                : t('home.noCodesMessage')}
                     </p>
                 ) : currentInviteCode ? (
                     <>
@@ -376,6 +388,13 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [], s
 
                         {currentInviteCode.activityDescription && (
                             <p className="result-description">{currentInviteCode.activityDescription}</p>
+                        )}
+
+                        {currentInviteCode.possiblyClaimed && (
+                            <div className="possibly-claimed-notice" role="note">
+                                <strong>{t('home.possiblyClaimedTitle')}</strong>
+                                <p>{t('home.possiblyClaimedNotice', { limit: currentInviteCode.useLimit })}</p>
+                            </div>
                         )}
 
                         <div className={`invite-code ${currentInviteCode.referralUrl ? 'link-value' : ''}`}>

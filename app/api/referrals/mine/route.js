@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuth } from '@/lib/auth';
 import { listUserInviteCodes, createUserInviteCode } from '@/lib/referralData';
 import { VALIDATION_MESSAGES } from '@/lib/inviteCodeFormat';
+import { MAX_USE_LIMIT, parseUseLimit } from '@/lib/codeAvailability';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,24 +39,53 @@ export async function POST(request) {
     return NextResponse.json({ message: '平台與邀請碼為必填' }, { status: 400 });
   }
 
+  const useLimit = parseUseLimit(body?.useLimit);
+  if (useLimit.error) {
+    return NextResponse.json(
+      { code: useLimit.error, message: `限用次數需為 1 到 ${MAX_USE_LIMIT} 的整數，或留空` },
+      { status: 400 },
+    );
+  }
+
   const result = await createUserInviteCode(user.id, {
     platformId,
     platformName,
     value,
     expiresAt,
     activityDescription,
+    useLimit: useLimit.value,
   });
 
   if (result.error === 'platform_not_found') {
     return NextResponse.json({ message: '此平台尚未支援新增邀請碼，請選擇清單中的平台' }, { status: 400 });
   }
-  if (result.error === 'platform_requested') {
+  if (result.error === 'platform_name_too_long') {
+    return NextResponse.json({ code: result.error, message: '平台名稱太長了' }, { status: 400 });
+  }
+  if (result.error === 'platform_rejected') {
     return NextResponse.json(
       {
         code: result.error,
-        message: `我們還沒有「${platformName}」這個平台，已記錄您的需求，審核後會開放新增。請先從清單中選擇現有平台。`,
+        message: result.reason
+          ? `「${result.platformName}」未通過審核：${result.reason}`
+          : `「${result.platformName}」未通過審核，目前無法新增`,
       },
       { status: 400 },
+    );
+  }
+  if (result.error === 'platform_inactive') {
+    return NextResponse.json(
+      { code: result.error, message: `「${result.platformName}」目前已停止收錄` },
+      { status: 400 },
+    );
+  }
+  if (result.error === 'too_many_requests') {
+    return NextResponse.json(
+      {
+        code: result.error,
+        message: `您已有 ${result.limit} 個新平台在等待審核，請等審核完成後再新增`,
+      },
+      { status: 429 },
     );
   }
   if (result.error === 'invalid_value') {
@@ -84,5 +114,8 @@ export async function POST(request) {
     );
   }
 
-  return NextResponse.json({ inviteCode: result.inviteCode }, { status: 201 });
+  return NextResponse.json(
+    { inviteCode: result.inviteCode, pendingReview: Boolean(result.pendingReview) },
+    { status: 201 },
+  );
 }

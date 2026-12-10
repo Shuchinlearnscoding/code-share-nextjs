@@ -3,22 +3,33 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { fetchReferralMatch, sendReferralEvent } from '@/lib/referralApi';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 
 export default function PlatformPageClient({ platform }) {
+  const { t } = useLanguage();
   const [inviteCode, setInviteCode] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [status, setStatus] = useState(null);
+  // Codes already shown here; "換一組" never hands one of them back.
+  const [excludeIds, setExcludeIds] = useState([]);
 
   const getCode = async () => {
     setIsLoading(true);
     setStatus(null);
 
+    const ids = inviteCode ? [...excludeIds, inviteCode.id] : excludeIds;
+    setExcludeIds(ids);
+
     try {
-      const data = await fetchReferralMatch({ platformId: platform.id });
+      const data = await fetchReferralMatch({ platformId: platform.id, excludeIds: ids });
       setInviteCode(data.inviteCode);
     } catch {
       setInviteCode(null);
-      setStatus('目前沒有可用的邀請碼了，稍後再來看看');
+      setStatus(
+        ids.length > 0
+          ? t('home.noOtherCodes', { platform: platform.name })
+          : '目前沒有可用的邀請碼了，稍後再來看看',
+      );
     } finally {
       setIsLoading(false);
     }
@@ -27,11 +38,11 @@ export default function PlatformPageClient({ platform }) {
   const useCode = async () => {
     if (!inviteCode) return;
 
-    try {
-      await sendReferralEvent({ inviteCodeId: inviteCode.id, eventType: 'used' });
-    } catch {
-      // Counting a use must never block the user from using it.
-    }
+    // Counting a use must never block the user from using it, and is not
+    // awaited so window.open/clipboard stay inside the click. The server
+    // counts signed-in non-owners once per code; anonymous visitors are not
+    // counted.
+    sendReferralEvent({ inviteCodeId: inviteCode.id, eventType: 'used' }).catch(() => {});
 
     if (inviteCode.referralUrl) {
       window.open(inviteCode.referralUrl, '_blank', 'noopener,noreferrer');
@@ -57,7 +68,7 @@ export default function PlatformPageClient({ platform }) {
 
   return (
     <div className="platform-cta">
-      {!inviteCode && (
+      {!inviteCode && excludeIds.length === 0 && (
         <button type="button" className="platform-button" onClick={getCode} disabled={isLoading}>
           {isLoading ? '取得中…' : `取得 ${platform.name} 邀請碼`}
         </button>
@@ -65,12 +76,18 @@ export default function PlatformPageClient({ platform }) {
 
       {inviteCode && (
         <div className="platform-result">
+          {inviteCode.possiblyClaimed && (
+            <div className="platform-possibly-claimed" role="note">
+              <strong>{t('home.possiblyClaimedTitle')}</strong>
+              <p>{t('home.possiblyClaimedNotice', { limit: inviteCode.useLimit })}</p>
+            </div>
+          )}
           <div className="platform-code">{inviteCode.referralUrl || inviteCode.code}</div>
           <div className="platform-result-actions">
             <button type="button" className="platform-button" onClick={useCode}>
               {inviteCode.referralUrl ? '開啟推薦連結' : '複製邀請碼'}
             </button>
-            <button type="button" className="platform-button secondary" onClick={getCode}>
+            <button type="button" className="platform-button secondary" onClick={getCode} disabled={isLoading}>
               換一組
             </button>
           </div>

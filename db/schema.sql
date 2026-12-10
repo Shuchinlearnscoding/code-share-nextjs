@@ -24,9 +24,32 @@ create table if not exists referral_platforms (
   source_sheet text,
   source_column integer,
   quality_flags jsonb not null default '[]'::jsonb,
+  icon_url text,
+  requested_by text,
+  review_note text,
+  reviewed_by text,
+  reviewed_at timestamptz,
+  merged_into text references referral_platforms(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint referral_platforms_status_check check (status in ('active', 'wanted', 'pending', 'rejected', 'inactive'))
+  constraint referral_platforms_status_check check (status in ('active', 'wanted', 'pending', 'rejected', 'inactive', 'merged'))
+);
+
+create table if not exists referral_platform_aliases (
+  alias text primary key check (alias = lower(alias)),
+  platform_id text not null references referral_platforms(id) on delete cascade,
+  created_by text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists user_notifications (
+  id bigserial primary key,
+  user_id text not null,
+  type text not null,
+  params jsonb not null default '{}'::jsonb,
+  link text,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
 );
 
 create table if not exists invite_codes (
@@ -106,6 +129,11 @@ create index if not exists home_banner_slides_active_sort_idx on home_banner_sli
 create index if not exists referral_platforms_category_id_idx on referral_platforms(category_id);
 create index if not exists referral_platforms_status_idx on referral_platforms(status);
 create index if not exists referral_platforms_is_popular_idx on referral_platforms(is_popular);
+create unique index if not exists referral_platforms_pending_name_uniq
+  on referral_platforms (lower(name)) where status = 'pending';
+create index if not exists referral_platform_aliases_platform_id_idx on referral_platform_aliases(platform_id);
+create index if not exists user_notifications_user_created_idx on user_notifications(user_id, created_at desc);
+create index if not exists user_notifications_unread_idx on user_notifications(user_id) where read_at is null;
 create unique index if not exists invite_codes_owner_platform_code_uniq
   on invite_codes (user_id, platform_id, code)
   where user_id is not null and code is not null and status <> 'deleted';
@@ -121,3 +149,91 @@ create table if not exists admin_emails (
   added_by text,
   created_at timestamptz not null default now()
 );
+
+-- Category for user-requested platforms until an admin assigns the real one.
+insert into referral_categories (id, name, sort_order)
+values ('uncategorized', '未分類', 9999)
+on conflict (id) do nothing;
+
+
+-- InviteBee catalog provenance, unique interactions, and optional use limits.
+-- Bulk catalog import: admins paste a small, already-approved list of
+-- platforms (JSON) and each one becomes a *pending* platform in the normal
+-- review queue. Nothing is published by the import itself.
+--
+-- This table is the provenance of every imported platform: the official page
+-- the admin checked, and on what basis its icon may be shown. A platform with
+-- no recorded icon rights cannot get an icon through the upload route.
+--
+-- import_key (the normalised name at import time) makes a repeated import
+-- recognise its own rows even after the admin renamed or merged them.
+
+create table if not exists referral_platform_imports (
+  platform_id text primary key references referral_platforms(id) on delete cascade,
+  import_key text not null unique check (import_key = lower(import_key)),
+  source_url text not null check (source_url ~* '^https?://'),
+  icon_license text check (icon_license in ('own-work', 'written-permission', 'press-kit', 'cc0', 'cc-by')),
+  icon_source_url text check (icon_source_url ~* '^https?://'),
+  icon_note text,
+  batch_label text,
+  imported_by text not null,
+  imported_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  -- A licence means nothing without where it came from, and vice versa.
+  constraint referral_platform_imports_icon_rights_check
+    check ((icon_license is null) = (icon_source_url is null))
+);
+
+-- Owner-facing "unique users" metric: one row per (invite code, signed-in
+-- visitor) who copied the code or opened its referral link.
+--
+-- invite_codes.usage_count is a raw click counter: anonymous clicks, the
+-- owner's own clicks and every retry all add one, so it overstated how many
+-- people a code reached. It stays as-is (legacy, not shown to owners) and is
+-- deliberately NOT used to backfill this table — those clicks cannot be tied
+-- to a person, so the new count starts from zero.
+--
+-- This records interaction, not a confirmed sign-up on the platform: the site
+-- has no way to verify a redemption.
+--
+-- actor_user_id is the Neon Auth user id from the server session. It is never
+-- returned to the code owner; owners only see counts.
+create table if not exists invite_code_unique_users (
+  invite_code_id text not null references invite_codes(id) on delete cascade,
+  actor_user_id text not null,
+  first_interacted_at timestamptz not null default now(),
+  constraint invite_code_unique_users_pkey primary key (invite_code_id, actor_user_id)
+);
+
+-- The primary key already serves per-code counts; this one is for
+-- account-deletion clean-up by user.
+create index if not exists invite_code_unique_users_actor_idx
+  on invite_code_unique_users(actor_user_id);
+
+-- Limited-use codes: the owner can say a code works only N times (often 1),
+-- and can mark it used up once they know it is.
+--
+-- use_limit null means the owner set no limit; we never guess a platform's
+-- own rules. exhausted_at is set only by the owner. Copying a code or opening
+-- its link is not a redemption and never sets it.
+--
+-- Matching (lib/codeAvailability.js) skips exhausted and expired codes, and
+-- serves a limited code that has already been tried by as many people as its
+-- limit only when nothing else is left, with a notice that it may be claimed.
+--
+-- Apply this before deploying the code that reads these columns. Existing
+-- rows get null for both, i.e. they behave exactly as before.
+alter table invite_codes
+  add column if not exists use_limit integer,
+  add column if not exists exhausted_at timestamptz;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'invite_codes_use_limit_check'
+  ) then
+    alter table invite_codes
+      add constraint invite_codes_use_limit_check
+      check (use_limit is null or use_limit between 1 and 1000);
+  end if;
+end $$;

@@ -546,6 +546,13 @@
     color: #666;
 }
 
+.stats-note {
+    margin: 15px 0 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: #666;
+}
+
 /* 響應式設計 */
 @media (max-width: 768px) {
     .manage-container {
@@ -741,6 +748,32 @@
     color: #4b5563;
     white-space: pre-wrap;
     word-break: break-word;
+}
+
+/* Owner-declared use limit and "used up" mark */
+.code-use-limit {
+    margin: 10px 0 0;
+}
+
+.use-limit-badge {
+    display: inline-block;
+    background: #eef6f8;
+    color: #0b6478;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 12px;
+    margin-right: 6px;
+}
+
+.use-limit-badge.exhausted {
+    background: #f3f4f6;
+    color: #6b7280;
+}
+
+.use-limit-notice {
+    margin-top: 6px;
+    font-size: 13px;
+    color: #6b7280;
 }
 
 .form-help-ok {
