@@ -35,7 +35,7 @@ function getDisplayValue(inviteCode, t) {
     return inviteCode.code || t('home.referralLinkFallback');
 }
 
-export default function HomeClient({ initialPlatforms = [], bannerSlides = [], siteStats = null }) {
+export default function HomeClient({ initialPlatforms = [], showBanner = false, bannerSlides = [], siteStats = null }) {
     const { t } = useLanguage();
     const session = authClient.useSession();
     const isSignedIn = Boolean(session.data?.user);
@@ -308,15 +308,17 @@ export default function HomeClient({ initialPlatforms = [], bannerSlides = [], s
 
     return (
         <div>
-            <HomeBanner slides={bannerSlides} siteStats={siteStats} />
+            {showBanner && <HomeBanner slides={bannerSlides} siteStats={siteStats} />}
 
-            <section className="search-section">
-                <h2 className="search-title">{t('home.searchTitle')}</h2>
+            <section className="search-section" aria-labelledby="home-search-title">
+                <h1 className="search-title" id="home-search-title">{t('home.searchTitle')}</h1>
 
-                <div className="search-container" ref={searchContainerRef}>
+                <div className="search-container" role="search" ref={searchContainerRef}>
                     <input
                         type="text"
                         className="search-input"
+                        aria-labelledby="home-search-title"
+                        autoComplete="off"
                         value={searchInput}
                         onChange={(e) => handleSearchInput(e.target.value)}
                         onKeyDown={handleKeyDown}

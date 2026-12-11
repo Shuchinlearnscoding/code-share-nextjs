@@ -4,25 +4,34 @@ import HomeClient from './home-client';
 
 export const dynamic = 'force-dynamic';
 
+// The rotating banner is paused for now. While false the home page neither
+// queries the slides nor renders the banner; the slides, admin page, API and
+// component are untouched, so setting this back to true restores it as it was.
+const SHOW_HOME_BANNER = false;
+
 export default async function HomePage() {
   const platforms = await listReferralPlatforms();
 
   let bannerSlides = [];
-  try {
-    bannerSlides = await listActiveBannerSlides();
-  } catch (err) {
-    console.error('[home] failed to load banner slides, falling back to defaults', err);
-  }
+  let siteStats = null;
+  if (SHOW_HOME_BANNER) {
+    try {
+      bannerSlides = await listActiveBannerSlides();
+    } catch (err) {
+      console.error('[home] failed to load banner slides, falling back to defaults', err);
+    }
 
-  // Real site-wide counts for the banner, which used to show invented ones.
-  const siteStats = {
-    codeCount: platforms.reduce((sum, platform) => sum + (platform.codeCount || 0), 0),
-    platformCount: platforms.filter((platform) => (platform.codeCount || 0) > 0).length,
-  };
+    // Real site-wide counts for the banner, which used to show invented ones.
+    siteStats = {
+      codeCount: platforms.reduce((sum, platform) => sum + (platform.codeCount || 0), 0),
+      platformCount: platforms.filter((platform) => (platform.codeCount || 0) > 0).length,
+    };
+  }
 
   return (
     <HomeClient
       initialPlatforms={platforms}
+      showBanner={SHOW_HOME_BANNER}
       bannerSlides={bannerSlides}
       siteStats={siteStats}
     />

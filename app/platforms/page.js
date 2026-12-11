@@ -6,7 +6,7 @@ export const revalidate = 300;
 
 export const metadata = {
   title: '所有平台的邀請碼',
-  description: '依類別瀏覽 InviteBee 收錄的所有平台：外送、電商、銀行數位帳戶、支付、旅遊等的邀請碼與推薦碼。',
+  description: '依類別瀏覽 PromoHorse 收錄的所有平台：外送、電商、銀行數位帳戶、支付、旅遊等的邀請碼與推薦碼。',
   alternates: { canonical: '/platforms' },
 };
 
