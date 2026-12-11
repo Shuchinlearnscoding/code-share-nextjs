@@ -7,7 +7,7 @@ import { UserButton } from '@neondatabase/auth-ui'
 import { authClient } from '@/lib/auth-client'
 import { useLanguage } from '../../lib/i18n/LanguageContext'
 import LanguageSwitcher from './LanguageSwitcher'
-import BeeIcon from './BeeIcon'
+import BrandMark from './BrandMark'
 
 // Must match the collapse breakpoint in layout.css (max-width: 960px).
 const DESKTOP_QUERY = '(width > 960px)'
@@ -162,12 +162,11 @@ export default function Header() {
       <div className="header-container">
         <Link href="/" className="logo-group">
           <span className="logo">
-            <BeeIcon size={26} className="logo-bee" />
-            Invite<span className="logo-accent">Bee</span>
+            <BrandMark size={26} className="logo-bee" />
+            Promo<span className="logo-accent">Horse</span>
           </span>
           <span className="logo-tagline">
             {t('header.tagline')}
-            <BeeIcon size={15} className="tagline-bee" />
           </span>
         </Link>
 

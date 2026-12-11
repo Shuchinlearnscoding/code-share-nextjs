@@ -14,23 +14,23 @@ const DESCRIPTION =
 export const metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    template: '%s | InviteBee',
-    default: 'InviteBee - 最完整的推薦碼分享平台'
+    template: '%s | PromoHorse',
+    default: 'PromoHorse - 最完整的推薦碼分享平台'
   },
   description: DESCRIPTION,
-  applicationName: 'InviteBee',
+  applicationName: 'PromoHorse',
   alternates: { canonical: '/' },
   openGraph: {
     type: 'website',
-    siteName: 'InviteBee',
+    siteName: 'PromoHorse',
     locale: 'zh_TW',
     url: SITE_URL,
-    title: 'InviteBee - 最完整的推薦碼分享平台',
+    title: 'PromoHorse - 最完整的推薦碼分享平台',
     description: DESCRIPTION,
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'InviteBee - 最完整的推薦碼分享平台',
+    title: 'PromoHorse - 最完整的推薦碼分享平台',
     description: DESCRIPTION,
   },
 }

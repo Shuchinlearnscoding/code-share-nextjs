@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import BeeEmblem from '../components/BeeEmblem';
+import BrandMark from '../components/BrandMark';
 import './page.css';
 
 export default function AboutPage() {
@@ -109,12 +109,9 @@ export default function AboutPage() {
                 <p className="hero-subtitle">{t('aboutUs.heroSubtitle')}</p>
             </section>
 
-            {/* 蜂巢命名故事 */}
+            {/* 品牌簡介 */}
             <section className="bee-story-section">
-                <div className="bee-story-hex hex-1"></div>
-                <div className="bee-story-hex hex-2"></div>
-                <div className="bee-story-hex hex-3"></div>
-                <div className="bee-icon-badge">🐝</div>
+                <div className="bee-icon-badge"><BrandMark size={64} /></div>
                 <h2 className="bee-story-title">{t('aboutUs.beeStoryTitle')}</h2>
                 <p className="bee-story-body">{t('aboutUs.beeStoryBody')}</p>
             </section>
@@ -133,7 +130,7 @@ export default function AboutPage() {
             <section className="logo-section">
                 <div className="logo-container">
                     <div className="logo-item">
-                        <BeeEmblem size={120} />
+                        <BrandMark size={120} />
                         <div className="logo-description">{t('aboutUs.logoItems')[0].label}</div>
                     </div>
                 </div>

@@ -56,7 +56,7 @@ export async function generateMetadata({ params }) {
     alternates: { canonical: `/p/${platform.slug}` },
     openGraph: {
       type: 'website',
-      title: `${title} | InviteBee`,
+      title: `${title} | PromoHorse`,
       description,
       url: `${getSiteUrl()}/p/${platform.slug}`,
     },
@@ -88,7 +88,7 @@ export default async function PlatformPage({ params }) {
     '@type': 'WebPage',
     name: `${platform.name}邀請碼・推薦碼`,
     url: `${getSiteUrl()}/p/${platform.slug}`,
-    isPartOf: { '@type': 'WebSite', name: 'InviteBee', url: getSiteUrl() },
+    isPartOf: { '@type': 'WebSite', name: 'PromoHorse', url: getSiteUrl() },
     about: { '@type': 'Thing', name: platform.name },
     breadcrumb: {
       '@type': 'BreadcrumbList',
