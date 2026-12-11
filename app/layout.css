@@ -120,6 +120,16 @@ body::before {
     display: flex;
     align-items: center;
     gap: 30px;
+    margin-left: auto;
+}
+
+/* Auth + hamburger: outside .nav so they stay visible when the nav collapses */
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin-left: 30px;
+    flex-shrink: 0;
 }
 
 .nav-links {
@@ -548,6 +558,21 @@ body::before {
 
 /* Responsive Design */
 @media (max-width: 1240px) {
+    .logo-tagline {
+        display: none;
+    }
+
+    .nav,
+    .nav-links {
+        gap: 20px;
+    }
+
+    .header-actions {
+        margin-left: 20px;
+    }
+}
+
+@media (max-width: 960px) {
     .header-container {
         padding: 0 15px;
     }
@@ -577,27 +602,88 @@ body::before {
         z-index: 3990;
     }
 
+    .header-actions {
+        margin-left: auto;
+        gap: 10px;
+    }
+
+    .header-actions .auth-buttons {
+        gap: 8px;
+    }
+
+    .header-actions .btn-login,
+    .header-actions .btn-register {
+        padding: 8px 14px;
+        font-size: 14px;
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+
+    /* Signed-in users get sign out in the drawer instead of the UserButton popover */
+    .header-user-button {
+        display: none;
+    }
+
     .mobile-menu-panel {
         position: fixed;
         top: 0;
         right: 0;
         height: 100vh;
+        height: 100dvh;
         width: min(78vw, 320px);
         background: #ffffff;
         z-index: 4000;
-        padding: 90px 24px 24px;
+        padding: 0 24px 24px;
         display: flex;
         flex-direction: column;
         gap: 4px;
         box-shadow: -10px 0 30px rgba(2, 48, 71, 0.18);
         transform: translateX(100%);
-        transition: transform 0.3s ease;
+        /* Hidden after the slide-out so closed-drawer controls can't be tabbed to */
+        visibility: hidden;
+        transition: transform 0.3s ease, visibility 0s linear 0.3s;
         overflow-y: auto;
+        overscroll-behavior: contain;
     }
 
     .mobile-menu-panel.show {
         display: flex;
         transform: translateX(0);
+        visibility: visible;
+        transition: transform 0.3s ease, visibility 0s;
+    }
+
+    .mobile-menu-panel :focus-visible {
+        outline: 2px solid var(--ib-primary-dark);
+        outline-offset: 2px;
+    }
+
+    .mobile-menu-top {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        min-height: 70px;
+        margin-right: -8px;
+        flex-shrink: 0;
+    }
+
+    .mobile-menu-close {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        border: none;
+        border-radius: 10px;
+        background: none;
+        color: var(--ib-primary-dark);
+        font-size: 30px;
+        line-height: 1;
+        cursor: pointer;
+    }
+
+    .mobile-menu-close:hover {
+        background: var(--ib-primary-pale);
     }
 
     .mobile-menu-panel a {
@@ -680,6 +766,70 @@ body::before {
         font-size: 15px;
     }
 
+    /* Register is in the header bar until the narrow-phone breakpoint */
+    .drawer-register {
+        display: none;
+    }
+
+    .mobile-account {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-top: 20px;
+        padding-top: 20px;
+        border-top: 1px solid var(--ib-border);
+    }
+
+    .mobile-account-label {
+        font-size: 12px;
+        color: var(--ib-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .mobile-account-name {
+        font-weight: 600;
+        color: var(--ib-text);
+        overflow-wrap: anywhere;
+    }
+
+    .mobile-account-email {
+        font-size: 13px;
+        color: var(--ib-muted);
+        overflow-wrap: anywhere;
+    }
+
+    .mobile-signout {
+        margin-top: 10px;
+        width: 100%;
+        padding: 12px;
+        border: 2px solid var(--ib-border);
+        border-radius: 25px;
+        background: #fff;
+        color: var(--ib-text);
+        font-family: inherit;
+        font-size: 15px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .mobile-signout:hover {
+        background: var(--ib-primary-pale);
+        border-color: var(--ib-primary);
+    }
+
+    .mobile-signout:disabled {
+        cursor: wait;
+        opacity: 0.65;
+    }
+
+    .mobile-signout-error {
+        color: #c53030;
+        font-size: 13px;
+        margin-top: 6px;
+    }
+
     .lang-switcher-mobile {
         margin-top: 20px;
         padding-top: 20px;
@@ -689,6 +839,36 @@ body::before {
     .main-container {
         margin-top: 70px;
         padding: 20px 15px;
+    }
+}
+
+/* Narrow phones: keep Login in the bar, move Register into the drawer */
+@media (max-width: 480px) {
+    .header-container {
+        padding: 0 12px;
+    }
+
+    .logo {
+        font-size: 18px;
+    }
+
+    .header-register {
+        display: none;
+    }
+
+    .drawer-register {
+        display: flex;
+    }
+}
+
+@media (max-width: 360px) {
+    .header-actions {
+        gap: 6px;
+    }
+
+    .header-actions .btn-login {
+        padding: 7px 11px;
+        font-size: 13px;
     }
 }
 
