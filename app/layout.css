@@ -28,8 +28,12 @@ body {
     background: linear-gradient(160deg, #EAF8FC 0%, #ffffff 40%, #EAF8FC 100%);
     background-attachment: fixed;
     min-height: 100vh;
+    min-height: 100dvh;
     color: var(--ib-text);
     position: relative;
+    /* Column flex so the footer sits at the viewport bottom on short pages */
+    display: flex;
+    flex-direction: column;
 }
 
 body::before {
@@ -520,8 +524,10 @@ body::before {
     margin-top: 80px;
     padding: 40px 20px;
     max-width: 1200px;
+    width: 100%;
     margin-left: auto;
     margin-right: auto;
+    flex: 1 0 auto;
 }
 
 /* Footer */
