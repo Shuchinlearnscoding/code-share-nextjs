@@ -17,7 +17,6 @@ const ALLOWED_TYPES = new Map([
 
 function refresh(slug) {
   revalidatePath('/');
-  revalidatePath('/platforms');
   if (slug) revalidatePath(`/p/${slug}`);
 }
 
