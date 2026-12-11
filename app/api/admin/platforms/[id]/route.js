@@ -14,7 +14,6 @@ export const dynamic = 'force-dynamic';
 // Public pages are cached for 5 minutes; a review decision should show now.
 function refreshPublicPages(slug) {
   revalidatePath('/');
-  revalidatePath('/platforms');
   if (slug) revalidatePath(`/p/${slug}`);
 }
 

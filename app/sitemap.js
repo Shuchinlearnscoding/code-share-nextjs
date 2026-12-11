@@ -9,7 +9,6 @@ export default async function sitemap() {
 
   const staticEntries = [
     { url: `${base}/`, lastModified: now, changeFrequency: 'daily', priority: 1 },
-    { url: `${base}/platforms`, lastModified: now, changeFrequency: 'daily', priority: 0.8 },
     { url: `${base}/aboutUs`, lastModified: now, changeFrequency: 'monthly', priority: 0.3 },
   ];
 
