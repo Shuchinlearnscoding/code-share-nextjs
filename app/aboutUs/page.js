@@ -13,7 +13,7 @@ export default function AboutPage() {
 
     useEffect(() => {
         // 為卡片添加漸入動畫
-        const cards = document.querySelectorAll('.feature-card, .team-member, .stat-item');
+        const cards = document.querySelectorAll('.feature-card, .stat-item');
         
         const observer = new IntersectionObserver((entries) => {
             entries.forEach(entry => {
@@ -161,21 +161,6 @@ export default function AboutPage() {
                         <div className="stat-item" key={i}>
                             <div className="stat-number">{stat.number}</div>
                             <div className="stat-label">{stat.label}</div>
-                        </div>
-                    ))}
-                </div>
-            </section>
-
-            {/* 團隊介紹 */}
-            <section className="content-section">
-                <h2 className="section-title">{t('aboutUs.teamTitle')}</h2>
-                <div className="team-grid">
-                    {t('aboutUs.team').map((member, i) => (
-                        <div className="team-member" key={i}>
-                            <div className="member-avatar">{member.avatar}</div>
-                            <h3 className="member-name">{member.name}</h3>
-                            <p className="member-role">{member.role}</p>
-                            <p className="member-description">{member.desc}</p>
                         </div>
                     ))}
                 </div>
