@@ -40,6 +40,33 @@
     white-space: pre-wrap;
 }
 
+.platform-official {
+    margin: 20px 0 0;
+    color: #4b5563;
+    line-height: 1.7;
+}
+
+.platform-official h2 {
+    font-size: 20px;
+    color: #023047;
+    margin: 0 0 8px;
+}
+
+.platform-official h3 {
+    font-size: 16px;
+    color: #023047;
+    margin: 14px 0 4px;
+}
+
+.platform-official-source {
+    font-size: 13px;
+    color: #6b7280;
+}
+
+.platform-official-source a {
+    color: #0091AD;
+}
+
 .platform-cta {
     margin: 26px 0;
 }

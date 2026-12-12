@@ -1,29 +1,24 @@
 import { listPlatformSlugs } from '@/lib/referralData';
+import { buildMerchantSitemapEntries } from '@/lib/merchantPages';
 import { getSiteUrl } from '@/lib/siteUrl';
 
 export const revalidate = 3600;
 
 export default async function sitemap() {
   const base = getSiteUrl();
-  const now = new Date();
 
+  // No lastModified: nothing records when these pages last changed, and
+  // stamping "now" on every regeneration would claim changes that never
+  // happened.
   const staticEntries = [
-    { url: `${base}/`, lastModified: now, changeFrequency: 'daily', priority: 1 },
-    { url: `${base}/aboutUs`, lastModified: now, changeFrequency: 'monthly', priority: 0.3 },
+    { url: `${base}/`, changeFrequency: 'daily', priority: 1 },
+    { url: `${base}/aboutUs`, changeFrequency: 'monthly', priority: 0.3 },
   ];
 
-  let platformEntries = [];
-  try {
-    const slugs = await listPlatformSlugs();
-    platformEntries = slugs.map(({ slug, updatedAt }) => ({
-      url: `${base}/p/${slug}`,
-      lastModified: updatedAt ? new Date(updatedAt) : now,
-      changeFrequency: 'weekly',
-      priority: 0.7,
-    }));
-  } catch {
-    // A database hiccup should produce a smaller sitemap, not a 500.
-  }
+  // Not caught: if the database is down this request fails (and a warm cache
+  // keeps serving the last good sitemap) instead of publishing one that has
+  // quietly dropped every merchant page.
+  const platformEntries = await buildMerchantSitemapEntries({ base, listPlatforms: listPlatformSlugs });
 
   return [...staticEntries, ...platformEntries];
 }
