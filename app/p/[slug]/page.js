@@ -1,6 +1,8 @@
+import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getPlatformBySlug, listPlatformSlugs, listReferralPlatforms } from '@/lib/referralData';
+import { loadMerchantPage, merchantRobots, merchantUrl, serializeJsonLd } from '@/lib/merchantPages';
 import { getSiteUrl } from '@/lib/siteUrl';
 import PlatformPageClient from './PlatformPageClient';
 import './platform.css';
@@ -18,60 +20,59 @@ export async function generateStaticParams() {
   }
 }
 
-// Slugs may be Chinese, so the URL segment arrives percent-encoded in some
-// paths through the router; decode before looking it up.
-function decodeSlug(slug) {
-  try {
-    return decodeURIComponent(slug);
-  } catch {
-    return slug;
-  }
-}
+// One lookup per request, shared by generateMetadata and the page, so the
+// robots tag and the rendered content always come from the same row. Errors
+// are not caught (see loadMerchantPage): an outage is a 5xx, not a 404.
+const loadPage = cache((slug) => loadMerchantPage(slug, { getPlatformBySlug }));
 
-async function loadPlatform(slug) {
-  try {
-    return await getPlatformBySlug(decodeSlug(slug));
-  } catch {
-    return null;
+function describe(platform, verifiedContent) {
+  if (platform.codeCount > 0) {
+    return `取得可用的${platform.name}邀請碼／推薦碼，目前有 ${platform.codeCount} 組。${platform.activityDescription || ''}`.trim();
   }
+  if (verifiedContent) {
+    return `${platform.name}官方推薦活動：${verifiedContent.rewards.join('；')}（${verifiedContent.checkedAt} 確認）`;
+  }
+  return `我們正在徵求${platform.name}的邀請碼／推薦碼。有的話歡迎分享，讓其他人也用得到。`;
 }
 
 export async function generateMetadata({ params }) {
   const { slug } = await params;
-  const platform = await loadPlatform(slug);
+  const page = await loadPage(slug);
 
-  if (!platform) {
+  if (!page) {
     return { title: '找不到平台', robots: { index: false } };
   }
 
-  const hasCodes = platform.codeCount > 0;
+  const { platform, verifiedContent, index } = page;
   const title = `${platform.name}邀請碼・推薦碼`;
-  const description = hasCodes
-    ? `取得可用的${platform.name}邀請碼／推薦碼，目前有 ${platform.codeCount} 組。${platform.activityDescription || ''}`.trim()
-    : `我們正在徵求${platform.name}的邀請碼／推薦碼。有的話歡迎分享，讓其他人也用得到。`;
+  const description = describe(platform, verifiedContent);
+  const url = merchantUrl(getSiteUrl(), platform.slug);
 
   return {
     title,
     description,
-    alternates: { canonical: `/p/${platform.slug}` },
+    alternates: { canonical: url },
     openGraph: {
       type: 'website',
       title: `${title} | PromoHorse`,
       description,
-      url: `${getSiteUrl()}/p/${platform.slug}`,
+      url,
     },
-    // A platform with nothing to offer yet is not worth indexing.
-    robots: hasCodes ? undefined : { index: false, follow: true },
+    // Same decision the sitemap makes: codes, or verified official details.
+    robots: merchantRobots(index),
   };
 }
 
 export default async function PlatformPage({ params }) {
   const { slug } = await params;
-  const platform = await loadPlatform(slug);
+  const page = await loadPage(slug);
 
-  if (!platform) {
+  if (!page) {
     notFound();
   }
+
+  const { platform, verifiedContent } = page;
+  const pageUrl = merchantUrl(getSiteUrl(), platform.slug);
 
   let related = [];
   try {
@@ -87,7 +88,7 @@ export default async function PlatformPage({ params }) {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
     name: `${platform.name}邀請碼・推薦碼`,
-    url: `${getSiteUrl()}/p/${platform.slug}`,
+    url: pageUrl,
     isPartOf: { '@type': 'WebSite', name: 'PromoHorse', url: getSiteUrl() },
     about: { '@type': 'Thing', name: platform.name },
     breadcrumb: {
@@ -104,7 +105,7 @@ export default async function PlatformPage({ params }) {
     <article className="platform-page">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
 
       <nav className="platform-breadcrumb" aria-label="breadcrumb">
@@ -123,6 +124,32 @@ export default async function PlatformPage({ params }) {
 
       {platform.activityDescription && (
         <p className="platform-activity">{platform.activityDescription}</p>
+      )}
+
+      {verifiedContent && (
+        <section className="platform-official">
+          <h2>{platform.name}官方推薦活動</h2>
+          <h3>獎勵</h3>
+          <ul>
+            {verifiedContent.rewards.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+          <h3>參加資格</h3>
+          <ul>
+            {verifiedContent.eligibility.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+          <h3>參加步驟</h3>
+          <ol>
+            {verifiedContent.steps.map((item) => <li key={item}>{item}</li>)}
+          </ol>
+          <p className="platform-official-source">
+            資料來源：
+            <a href={verifiedContent.sourceUrl} target="_blank" rel="noopener noreferrer">
+              {platform.name}官方說明
+            </a>
+            ，最後確認於 <time dateTime={verifiedContent.checkedAt}>{verifiedContent.checkedAt}</time>。
+            活動內容以官方公告為準。
+          </p>
+        </section>
       )}
 
       <PlatformPageClient platform={platform} />
