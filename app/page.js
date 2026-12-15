@@ -1,5 +1,6 @@
 import { listReferralPlatforms } from '@/lib/referralData';
 import { listActiveBannerSlides } from '@/lib/homeBannerData';
+import { brandHubPath, listBrandHubs } from '@/lib/brandHubs';
 import HomeClient from './home-client';
 
 export const dynamic = 'force-dynamic';
@@ -34,6 +35,7 @@ export default async function HomePage() {
       showBanner={SHOW_HOME_BANNER}
       bannerSlides={bannerSlides}
       siteStats={siteStats}
+      brandHubs={listBrandHubs().map((hub) => ({ key: hub.key, linkText: hub.linkText, path: brandHubPath(hub.key) }))}
     />
   );
 }

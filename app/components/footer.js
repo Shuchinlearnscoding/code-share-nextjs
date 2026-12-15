@@ -3,7 +3,9 @@
 import Link from 'next/link'
 import { useLanguage } from '../../lib/i18n/LanguageContext'
 
-export default function Footer() {
+// year comes from the server render (see app/layout.js) rather than the
+// client clock, so hydration never disagrees around New Year.
+export default function Footer({ year }) {
   const { t } = useLanguage()
 
   return (
@@ -12,7 +14,7 @@ export default function Footer() {
         <Link href="/">{t('header.nav.home')}</Link>
         <Link href="/aboutUs">{t('header.nav.aboutUs')}</Link>
       </nav>
-      <p>{t('footer.copyright')}</p>
+      <p>{t('footer.copyright', { year })}</p>
     </footer>
   )
 }

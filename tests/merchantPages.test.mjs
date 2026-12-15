@@ -83,10 +83,81 @@ test('non-public statuses are never indexable, whatever else they have', () => {
 
 // --- verified content registry ---------------------------------------------
 
-test('the registry ships empty: no merchant is presented as verified', () => {
-  for (const slug of ['全家行動購', 'familymart', 'example']) {
-    assert.equal(getVerifiedMerchantContent(slug), null, slug);
+test('only checked merchants are presented as verified', () => {
+  for (const slug of ['全家行動購', 'familymart', 'example', 'ileo-3f262bfd', '第一銀行-桃園市聯名卡-認同卡']) {
+    assert.equal(getVerifiedMerchantContent(slug, undefined, NOW), null, slug);
   }
+});
+
+// --- First Bank iLEO entry --------------------------------------------------
+
+const ILEO = 'ileo-1f382b91';
+
+test('the iLEO entry is shown from its check date until the end of 2026/12/31 Taiwan time', () => {
+  const during = getVerifiedMerchantContent(ILEO, undefined, new Date('2026-12-15T12:00:00Z'));
+  assert.ok(during);
+  assert.equal(during.sourceUrl, 'https://www.firstbank.com.tw/sites/fcb/zh_TW/1565714066268');
+  assert.equal(during.checkedAt, '2026-12-15');
+  assert.equal(during.expiresAt, '2027-01-01T00:00:00+08:00');
+  assert.equal('redemptionWindow' in during, false);
+
+  // Last millisecond of 2026/12/31 in Taiwan, then the first of 2027.
+  assert.ok(getVerifiedMerchantContent(ILEO, undefined, new Date('2026-12-31T15:59:59.999Z')));
+  assert.equal(getVerifiedMerchantContent(ILEO, undefined, new Date('2026-12-31T16:00:00Z')), null);
+  assert.equal(getVerifiedMerchantContent(ILEO, undefined, new Date('2027-02-01T00:00:00Z')), null);
+});
+
+test('the iLEO copy states what was verified and nothing it should not', () => {
+  const entry = getVerifiedMerchantContent(ILEO, undefined, new Date('2026-12-20T00:00:00Z'));
+  const text = [...entry.rewards, ...entry.eligibility, ...entry.steps].join('\n');
+  for (const fact of ['200', '100', '20,000', '2026/10/1', '2026/12/31', '2027/1/31', '2026iLEO MGM', '本國自然人', '推薦連結']) {
+    assert.match(text, new RegExp(fact), fact);
+  }
+  // The bank issues a link; nothing promises a typed-in code.
+  assert.doesNotMatch(text, /輸入/);
+});
+
+// --- expiresAt --------------------------------------------------------------
+
+test('expiresAt is optional and exclusive', () => {
+  const registry = { open: verified(), ending: verified({ expiresAt: '2026-12-14T00:00:00+08:00' }) };
+  assert.deepEqual(getVerifiedMerchantContent('open', registry, NOW), verified());
+  assert.equal('expiresAt' in getVerifiedMerchantContent('open', registry, NOW), false);
+  assert.deepEqual(
+    getVerifiedMerchantContent('ending', registry, new Date('2026-12-13T15:59:59Z')),
+    verified({ expiresAt: '2026-12-14T00:00:00+08:00' }),
+  );
+  assert.equal(getVerifiedMerchantContent('ending', registry, new Date('2026-12-13T16:00:00Z')), null);
+});
+
+test('malformed or offset-less expiresAt values are rejected', () => {
+  for (const expiresAt of ['', '2027-01-01', '2027-01-01T00:00:00', 'soon', null, 0, {}]) {
+    assert.equal(isCompleteVerifiedContent(verified({ expiresAt }), NOW), false, JSON.stringify(expiresAt));
+  }
+  assert.equal(isCompleteVerifiedContent(verified({ expiresAt: '2027-01-01T00:00:00Z' }), NOW), true);
+});
+
+test('expired content no longer makes an empty page indexable, and leaves code pages alone', () => {
+  const expired = verified({ checkedAt: '2019-12-01', expiresAt: '2020-01-01T00:00:00+08:00' });
+  assert.deepEqual(merchantIndexDecision(platform(), expired), { indexable: false, reason: 'no_codes' });
+  assert.deepEqual(merchantIndexDecision(platform({ codeCount: 2 }), expired), { indexable: true, reason: 'has_codes' });
+});
+
+test('the sitemap drops a verified-only page once its content expires', async () => {
+  // Far-future expiry: merchantIndexDecision re-checks against the real clock,
+  // so a near date would turn the "before" half into a time bomb.
+  const registry = { verified: verified({ expiresAt: '2099-01-01T00:00:00+08:00' }) };
+  const listPlatforms = async () => [
+    platform({ slug: 'verified', codeCount: 0 }),
+    platform({ slug: 'has-codes', codeCount: 1 }),
+  ];
+  const at = (iso) => (slug) => getVerifiedMerchantContent(slug, registry, new Date(iso));
+
+  const before = await buildMerchantSitemapEntries({ base: BASE, listPlatforms, getVerifiedContent: at('2026-12-20T00:00:00Z') });
+  assert.deepEqual(before.map((e) => e.url), [`${BASE}/p/verified`, `${BASE}/p/has-codes`]);
+
+  const after = await buildMerchantSitemapEntries({ base: BASE, listPlatforms, getVerifiedContent: at('2099-01-02T00:00:00Z') });
+  assert.deepEqual(after.map((e) => e.url), [`${BASE}/p/has-codes`]);
 });
 
 test('registry lookups ignore incomplete entries and prototype keys', () => {

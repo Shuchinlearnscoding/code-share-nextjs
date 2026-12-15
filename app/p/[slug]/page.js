@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getPlatformBySlug, listPlatformSlugs, listReferralPlatforms } from '@/lib/referralData';
 import { loadMerchantPage, merchantRobots, merchantUrl, serializeJsonLd } from '@/lib/merchantPages';
+import { brandHubPath, brandHubsForPlatform } from '@/lib/brandHubs';
 import { getSiteUrl } from '@/lib/siteUrl';
 import PlatformPageClient from './PlatformPageClient';
 import './platform.css';
@@ -73,6 +74,7 @@ export default async function PlatformPage({ params }) {
 
   const { platform, verifiedContent } = page;
   const pageUrl = merchantUrl(getSiteUrl(), platform.slug);
+  const brandHubs = brandHubsForPlatform(platform.slug);
 
   let related = [];
   try {
@@ -159,6 +161,19 @@ export default async function PlatformPage({ params }) {
       )}
 
       <PlatformPageClient platform={platform} />
+
+      {brandHubs.length > 0 && (
+        <nav className="platform-related" aria-label="品牌總覽">
+          <h2>更多{brandHubs.map((hub) => hub.name).join('、')}推薦頁面</h2>
+          <ul>
+            {brandHubs.map((hub) => (
+              <li key={hub.key}>
+                <Link href={brandHubPath(hub.key)}>{hub.heading}</Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
 
       {related.length > 0 && (
         <section className="platform-related">

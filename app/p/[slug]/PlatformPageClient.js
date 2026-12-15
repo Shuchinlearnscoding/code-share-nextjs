@@ -2,16 +2,26 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { fetchReferralMatch, sendReferralEvent } from '@/lib/referralApi';
+import { fetchReferralMatch, reportInviteCode, sendReferralEvent } from '@/lib/referralApi';
+import { authClient } from '@/lib/auth-client';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { reportOutcome } from '@/lib/reportOutcome';
+import ReportModal, { useReportThreshold } from '@/app/components/ReportModal';
 
 export default function PlatformPageClient({ platform }) {
   const { t } = useLanguage();
+  const session = authClient.useSession();
+  const isSignedIn = Boolean(session.data?.user);
   const [inviteCode, setInviteCode] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [status, setStatus] = useState(null);
   // Codes already shown here; "換一組" never hands one of them back.
   const [excludeIds, setExcludeIds] = useState([]);
+  // Same report flow as the home page: null | 'login' | 'confirm' | 'reason'
+  const [reportStep, setReportStep] = useState(null);
+  const [reportReason, setReportReason] = useState('');
+  const [isReporting, setIsReporting] = useState(false);
+  const reportThreshold = useReportThreshold();
 
   const getCode = async () => {
     setIsLoading(true);
@@ -56,6 +66,45 @@ export default function PlatformPageClient({ platform }) {
     }
   };
 
+  // Reports are counted per account, so ask for sign-in first.
+  const openReportModal = () => {
+    setReportReason('');
+    setReportStep(isSignedIn ? 'confirm' : 'login');
+  };
+
+  // Reports the code on screen, then moves on to another one (getCode
+  // excludes the reported code).
+  const handleReportSubmit = async () => {
+    if (!inviteCode || isReporting) return;
+    setIsReporting(true);
+
+    let result;
+    try {
+      result = await reportInviteCode({ inviteCodeId: inviteCode.id, reason: reportReason.trim() });
+    } catch {
+      setIsReporting(false);
+      setStatus(t('home.messages.actionFailed'));
+      return;
+    }
+    setIsReporting(false);
+
+    const outcome = reportOutcome(result, reportThreshold);
+    if (outcome.step) {
+      setReportStep(outcome.step);
+      return;
+    }
+
+    setReportStep(null);
+    setReportReason('');
+    const message = outcome.text || t(outcome.key, outcome.params);
+    if (!outcome.reported) {
+      setStatus(message);
+      return;
+    }
+    await getCode();
+    setStatus((next) => (next ? `${message} ${next}` : message));
+  };
+
   if (platform.codeCount === 0) {
     return (
       <div className="platform-cta">
@@ -90,14 +139,28 @@ export default function PlatformPageClient({ platform }) {
             <button type="button" className="platform-button secondary" onClick={getCode} disabled={isLoading}>
               換一組
             </button>
+            <button type="button" className="platform-button secondary" onClick={openReportModal} disabled={isLoading || isReporting}>
+              {t('home.reportLine1')} {t('home.reportLine2')}
+            </button>
           </div>
           <p className="platform-note">
-            用不了嗎？到<Link href="/">首頁</Link>搜尋這個平台就能回報，回報的人夠多會自動下架。
+            用不了嗎？直接回報這一組，回報的人夠多會自動下架。
           </p>
         </div>
       )}
 
       {status && <p className="platform-status">{status}</p>}
+
+      <ReportModal
+        step={reportStep}
+        reason={reportReason}
+        onReasonChange={setReportReason}
+        threshold={reportThreshold}
+        isReporting={isReporting}
+        onClose={() => setReportStep(null)}
+        onConfirm={() => setReportStep('reason')}
+        onSubmit={handleReportSubmit}
+      />
     </div>
   );
 }

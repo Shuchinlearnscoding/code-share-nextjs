@@ -6,6 +6,7 @@ import Footer from './components/footer'
 import Providers from './providers'
 import HtmlLangSync from './components/HtmlLangSync'
 import { getSiteUrl } from '../lib/siteUrl'
+import { siteYear } from '../lib/siteYear'
 
 const SITE_URL = getSiteUrl()
 const DESCRIPTION =
@@ -48,7 +49,7 @@ export default function RootLayout({ children }) {
             <main className="main-container">
               {children}
             </main>
-            <Footer />
+            <Footer year={siteYear()} />
           </Providers>
         </LanguageProvider>
       </body>
