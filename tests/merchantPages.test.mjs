@@ -100,6 +100,21 @@ test('registry lookups ignore incomplete entries and prototype keys', () => {
   assert.equal(isCompleteVerifiedContent(verified({ checkedAt: '2026-12-13' }), NOW), true);
 });
 
+test('redemptionWindow is optional: read out when present, absent when missing, rejected when malformed', () => {
+  const registry = { without: verified(), with: verified({ redemptionWindow: 'Example redemption window' }) };
+  assert.deepEqual(getVerifiedMerchantContent('without', registry, NOW), verified());
+  assert.equal('redemptionWindow' in getVerifiedMerchantContent('without', registry, NOW), false);
+  assert.deepEqual(
+    getVerifiedMerchantContent('with', registry, NOW),
+    verified({ redemptionWindow: 'Example redemption window' }),
+  );
+  for (const redemptionWindow of ['', '   ', null, 42, ['Example'], {}]) {
+    const label = JSON.stringify(redemptionWindow);
+    assert.equal(isCompleteVerifiedContent(verified({ redemptionWindow }), NOW), false, label);
+    assert.equal(getVerifiedMerchantContent('bad', { bad: verified({ redemptionWindow }) }, NOW), null, label);
+  }
+});
+
 // --- page loading -----------------------------------------------------------
 
 test('a database outage rejects instead of looking like a missing page', async () => {

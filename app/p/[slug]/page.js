@@ -141,6 +141,12 @@ export default async function PlatformPage({ params }) {
           <ol>
             {verifiedContent.steps.map((item) => <li key={item}>{item}</li>)}
           </ol>
+          {verifiedContent.redemptionWindow && (
+            <>
+              <h3>兌換期間</h3>
+              <p>{verifiedContent.redemptionWindow}</p>
+            </>
+          )}
           <p className="platform-official-source">
             資料來源：
             <a href={verifiedContent.sourceUrl} target="_blank" rel="noopener noreferrer">
