@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { UserButton } from '@neondatabase/auth-ui'
 import { authClient } from '@/lib/auth-client'
+import { ACCOUNT_CAPABILITIES_URL, adminHrefFor } from '@/lib/accountCapabilities'
 import { useLanguage } from '../../lib/i18n/LanguageContext'
 import LanguageSwitcher from './LanguageSwitcher'
 import BrandMark from './BrandMark'
@@ -41,6 +42,35 @@ function HeaderAuth({ user, t }) {
   )
 }
 
+// Asks the server whether the signed-in account gets the admin link. The answer
+// is tagged with the account it was computed for, so a reply that lands after
+// sign-out or an account switch is dropped. Any failure means no link.
+function useAdminHref(userId) {
+  const [result, setResult] = useState(null)
+
+  useEffect(() => {
+    // Forget the previous account's answer before asking for this one.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setResult(null)
+    if (!userId) return undefined
+
+    const controller = new AbortController()
+    fetch(ACCOUNT_CAPABILITIES_URL, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!controller.signal.aborted) setResult({ userId, href: adminHrefFor(data, userId) })
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [userId])
+
+  return userId && result?.userId === userId ? result.href : null
+}
+
 export default function Header() {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
@@ -52,6 +82,7 @@ export default function Header() {
   const { t } = useLanguage()
   const session = authClient.useSession()
   const user = session.data?.user
+  const adminHref = useAdminHref(user?.id)
 
   const toggleRef = useRef(null)
   const panelRef = useRef(null)
@@ -208,6 +239,13 @@ export default function Header() {
                 >
                   {t('header.nav.manageCode')}
                 </Link>
+                {/* A plain anchor: full navigation, no prefetch, so the admin
+                    page re-checks the session on its own request. */}
+                {adminHref && (
+                  <a href={adminHref} className={pathname.startsWith('/admin') ? 'active' : ''}>
+                    {t('header.nav.admin')}
+                  </a>
+                )}
               </div>
             </li>
             <li>
@@ -287,6 +325,11 @@ export default function Header() {
           <Link href="/manageCode" className={pathname === '/manageCode' ? 'active' : ''}>
             {t('header.nav.manageCode')}
           </Link>
+          {adminHref && (
+            <a href={adminHref} className={pathname.startsWith('/admin') ? 'active' : ''}>
+              {t('header.nav.admin')}
+            </a>
+          )}
         </div>
 
         <Link href="/aboutUs" className={pathname === '/aboutUs' ? 'active' : ''}>
