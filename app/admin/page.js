@@ -24,6 +24,12 @@ export default async function AdminPage() {
           </Link>
         </li>
         <li>
+          <Link href="/admin/categories" className="admin-nav-card">
+            <span className="admin-nav-card-title">商家分類管理</span>
+            <span className="admin-nav-card-desc">新增與重新命名分類、依分類篩選商家，並確認後批次移動商家的分類</span>
+          </Link>
+        </li>
+        <li>
           <Link href="/admin/banner" className="admin-nav-card">
             <span className="admin-nav-card-title">首頁輪播圖片管理</span>
             <span className="admin-nav-card-desc">新增、編輯、排序、預覽首頁輪播圖片</span>

@@ -1,4 +1,5 @@
-import { listReferralPlatforms } from '@/lib/referralData';
+import { listReferralCategories, listReferralPlatforms } from '@/lib/referralData';
+import { publicCategoryOptions } from '@/lib/categoryFilter';
 import { listActiveBannerSlides } from '@/lib/homeBannerData';
 import { brandHubPath, listBrandHubs } from '@/lib/brandHubs';
 import HomeClient from './home-client';
@@ -11,7 +12,10 @@ export const dynamic = 'force-dynamic';
 const SHOW_HOME_BANNER = false;
 
 export default async function HomePage() {
-  const platforms = await listReferralPlatforms();
+  const [platforms, categories] = await Promise.all([listReferralPlatforms(), listReferralCategories()]);
+  // Only categories that currently hold a public merchant, read per request so
+  // an admin's rename or move shows without a deploy.
+  const categoryOptions = publicCategoryOptions(categories, platforms);
 
   let bannerSlides = [];
   let siteStats = null;
@@ -32,6 +36,7 @@ export default async function HomePage() {
   return (
     <HomeClient
       initialPlatforms={platforms}
+      categoryOptions={categoryOptions}
       showBanner={SHOW_HOME_BANNER}
       bannerSlides={bannerSlides}
       siteStats={siteStats}
