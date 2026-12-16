@@ -14,6 +14,8 @@ import {
     extractCodeFromUrl,
 } from '@/lib/inviteCodeFormat';
 import { parseUseLimit } from '@/lib/codeAvailability';
+import { merchantIdForPlatform } from '@/lib/merchantLinks';
+import { parseSharePaste } from '@/lib/sharePaste';
 import './page.css';
 
 export default function ManageCodePage() {
@@ -50,6 +52,12 @@ export default function ManageCodePage() {
     const [isSaving, setIsSaving] = useState(false);
     const [isLoadingCodes, setIsLoadingCodes] = useState(true);
     const [platforms, setPlatforms] = useState([]);
+    // Share-text paste helper. Only lives in this component's memory: the raw
+    // text is cleared on apply/discard/close and is never sent or stored.
+    const [pasteText, setPasteText] = useState('');
+    const [pasteReview, setPasteReview] = useState(null); // parse result or null
+    const [pasteError, setPasteError] = useState(null);
+    const [pasteReward, setPasteReward] = useState('');
 
     useEffect(() => {
         if (!session.isPending && !session.data?.user) {
@@ -93,6 +101,9 @@ export default function ManageCodePage() {
     const acceptsCode = selectedPlatform
         ? selectedPlatform.acceptsPlainCode || !selectedPlatform.acceptsReferralUrl
         : true;
+
+    // Known merchants keep their link whole; do not advertise a derived code.
+    const isKnownMerchant = Boolean(merchantIdForPlatform(selectedPlatform));
 
     const codeFieldHint = (() => {
         if (!selectedPlatform) return t('manageCode.modal.codeHelp');
@@ -230,6 +241,58 @@ export default function ManageCodePage() {
         }));
         setShowCustomPlatform(value === 'other');
         setFormError(null);
+        // A review made for another platform no longer applies.
+        setPasteReview(null);
+        setPasteError(null);
+    };
+
+    const resetPaste = () => {
+        setPasteText('');
+        setPasteReview(null);
+        setPasteError(null);
+        setPasteReward('');
+    };
+
+    // Explicit button only: never on paste/typing, and never submits the form.
+    const handleParsePaste = () => {
+        setPasteReview(null);
+        setPasteError(null);
+        const result = parseSharePaste(pasteText, { platform: selectedPlatform, platforms });
+        if (result.status !== 'ok') {
+            setPasteError(result);
+            return;
+        }
+        setPasteReward(result.rewardPreview || '');
+        setPasteReview(result);
+    };
+
+    const reviewPlatform = pasteReview
+        ? platforms.find((p) => p.id === (selectedPlatform?.id || pasteReview.platformId)) || null
+        : null;
+
+    const requestedPlatformName = reviewPlatform ? null : pasteReview?.suggestedPlatformName;
+
+    const pasteWouldOverwrite = Boolean(
+        pasteReview &&
+            ((formData.inviteCode.trim() && formData.inviteCode.trim() !== pasteReview.value) ||
+                (formData.description.trim() && pasteReward.trim() && formData.description.trim() !== pasteReward.trim()) ||
+                (requestedPlatformName && formData.customPlatform.trim() && formData.customPlatform.trim() !== requestedPlatformName)),
+    );
+
+    // Deliberate action: copies the reviewed values into the ordinary form
+    // fields, where they stay editable. Saving is still the form's own button.
+    const applyPasteReview = () => {
+        if (!pasteReview || (!reviewPlatform && !requestedPlatformName)) return;
+        setFormData((prev) => ({
+            ...prev,
+            platform: reviewPlatform?.id || 'other',
+            customPlatform: requestedPlatformName || '',
+            inviteCode: pasteReview.value,
+            description: pasteReward.trim() || prev.description,
+        }));
+        setShowCustomPlatform(Boolean(requestedPlatformName));
+        setFormError(null);
+        resetPaste();
     };
 
     // Only trim surrounding whitespace. The old version upper-cased the value
@@ -256,6 +319,7 @@ export default function ManageCodePage() {
         });
         setFormError(null);
         setShowCustomPlatform(false);
+        resetPaste();
         setShowModal(true);
     };
 
@@ -275,11 +339,13 @@ export default function ManageCodePage() {
         });
         setFormError(null);
         setShowCustomPlatform(false);
+        resetPaste();
         setShowModal(true);
     };
 
     // Close modal
     const closeModal = () => {
+        resetPaste();
         setShowModal(false);
         setFormError(null);
         setEditingCodeId(null);
@@ -340,6 +406,8 @@ export default function ManageCodePage() {
         if (selectedPlatform) {
             const check = validateInviteValue(
                 {
+                    name: selectedPlatform.name,
+                    slug: selectedPlatform.slug,
                     acceptsPlainCode: selectedPlatform.acceptsPlainCode,
                     acceptsReferralUrl: selectedPlatform.acceptsReferralUrl,
                     codePattern: selectedPlatform.codePattern,
@@ -765,6 +833,128 @@ export default function ManageCodePage() {
 
                     <form className="modal-form" onSubmit={handleSubmit}>
 
+                        {!editingCodeId && (
+                            <div className="form-group paste-box" data-testid="share-paste">
+                                <label className="form-label" htmlFor="sharePaste">{t('manageCode.paste.label')}</label>
+                                <textarea
+                                    id="sharePaste"
+                                    className="form-input"
+                                    rows="3"
+                                    value={pasteText}
+                                    onChange={(e) => {
+                                        setPasteText(e.target.value);
+                                        setPasteReview(null);
+                                        setPasteError(null);
+                                    }}
+                                    placeholder={t('manageCode.paste.placeholder')}
+                                    aria-describedby="sharePasteHelp"
+                                    autoComplete="off"
+                                    autoCapitalize="none"
+                                    autoCorrect="off"
+                                    spellCheck={false}
+                                    enterKeyHint="enter"
+                                />
+                                <div className="form-help" id="sharePasteHelp">{t('manageCode.paste.help')}</div>
+                                <div className="paste-actions">
+                                    <button
+                                        type="button"
+                                        className="btn btn-secondary"
+                                        onClick={handleParsePaste}
+                                        disabled={!pasteText.trim()}
+                                    >
+                                        {t('manageCode.paste.parse')}
+                                    </button>
+                                    {pasteText && (
+                                        <button type="button" className="btn btn-secondary" onClick={resetPaste}>
+                                            {t('manageCode.paste.clear')}
+                                        </button>
+                                    )}
+                                </div>
+
+                                <div role="status" aria-live="polite">
+                                    {pasteError && (
+                                        <div className="form-error">
+                                            {t(`manageCode.paste.errors.${pasteError.error}`)}
+                                            {pasteError.detail && VALIDATION_MESSAGES[pasteError.detail]
+                                                ? `（${VALIDATION_MESSAGES[pasteError.detail]}）`
+                                                : ''}
+                                        </div>
+                                    )}
+
+                                    {pasteReview && (
+                                        <div className="paste-review">
+                                            <div className="paste-review-title">{t('manageCode.paste.reviewTitle')}</div>
+                                            <div className="form-help">{t('manageCode.paste.reviewHelp')}</div>
+
+                                            <div className="paste-field-label">{t('manageCode.paste.platformLabel')}</div>
+                                            {reviewPlatform ? (
+                                                <div className="form-help form-help-ok">
+                                                    {selectedPlatform
+                                                        ? reviewPlatform.name
+                                                        : t('manageCode.paste.platformWillBeSet', { platform: reviewPlatform.name })}
+                                                </div>
+                                            ) : requestedPlatformName ? (
+                                                <div className="form-help">{t('manageCode.paste.platformRequest', { platform: requestedPlatformName })}</div>
+                                            ) : (
+                                                <div className="form-help">{t('manageCode.paste.platformChoose')}</div>
+                                            )}
+
+                                            <div className="paste-field-label">
+                                                {pasteReview.kind === 'code'
+                                                    ? t('manageCode.paste.codeLabel')
+                                                    : t('manageCode.paste.linkLabel')}
+                                            </div>
+                                            <div className="paste-value">{pasteReview.value}</div>
+
+                                            {pasteReview.codePreview && (
+                                                <>
+                                                    <div className="paste-field-label">{t('manageCode.paste.codePreviewLabel')}</div>
+                                                    <div className="paste-value">{pasteReview.codePreview}</div>
+                                                    <div className="form-help">{t('manageCode.paste.codePreviewNote')}</div>
+                                                </>
+                                            )}
+
+                                            {pasteReview.kind === 'link' && (pasteReview.merchantId === 'klook' || pasteReview.merchantId === 'shopBack') && (
+                                                <>
+                                                    <label className="paste-field-label" htmlFor="pasteReward">
+                                                        {t('manageCode.paste.rewardLabel')}
+                                                    </label>
+                                                    <textarea
+                                                        id="pasteReward"
+                                                        className="form-input"
+                                                        rows="3"
+                                                        value={pasteReward}
+                                                        onChange={(e) => setPasteReward(e.target.value)}
+                                                    />
+                                                    <div className="form-help">{t('manageCode.paste.rewardNote')}</div>
+                                                </>
+                                            )}
+
+                                            {pasteWouldOverwrite && (
+                                                <div className="form-error">{t('manageCode.paste.overwriteWarn')}</div>
+                                            )}
+
+                                            <div className="paste-actions">
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-primary"
+                                                    onClick={applyPasteReview}
+                                                    disabled={!reviewPlatform && !requestedPlatformName}
+                                                >
+                                                    {pasteWouldOverwrite
+                                                        ? t('manageCode.paste.applyOverwrite')
+                                                        : t('manageCode.paste.apply')}
+                                                </button>
+                                                <button type="button" className="btn btn-secondary" onClick={resetPaste}>
+                                                    {t('manageCode.paste.discard')}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
                         {editingCodeId ? (
                             /* 編輯模式：平台固定不可更改 */
                             <div className="form-group">
@@ -809,10 +999,17 @@ export default function ManageCodePage() {
                             </label>
                             <input
                                 type="text"
+                                id="inviteCode"
                                 className="form-input"
                                 name="inviteCode"
                                 value={formData.inviteCode}
                                 onChange={handleInviteCodeChange}
+                                inputMode={acceptsCode ? 'text' : 'url'}
+                                autoComplete="off"
+                                autoCapitalize="none"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                enterKeyHint="next"
                                 placeholder={
                                     acceptsCode
                                         ? t('manageCode.modal.codePlaceholder')
@@ -824,7 +1021,7 @@ export default function ManageCodePage() {
                             {looksLikeUrl(formData.inviteCode) && acceptsUrl && (
                                 <div className="form-help form-help-ok">
                                     {t('manageCode.modal.urlDetected')}
-                                    {extractCodeFromUrl(formData.inviteCode) && (
+                                    {!isKnownMerchant && extractCodeFromUrl(formData.inviteCode) && (
                                         <> · {t('manageCode.modal.codeDetected', {
                                             code: extractCodeFromUrl(formData.inviteCode),
                                         })}</>
