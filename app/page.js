@@ -1,7 +1,8 @@
 import { listReferralCategories, listReferralPlatforms } from '@/lib/referralData';
 import { publicCategoryOptions } from '@/lib/categoryFilter';
 import { listActiveBannerSlides } from '@/lib/homeBannerData';
-import { brandHubPath, listBrandHubs } from '@/lib/brandHubs';
+import { brandHomeLinks } from '@/lib/brandPages';
+import { loadPublishedBrands } from '@/lib/brandServer';
 import HomeClient from './home-client';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +13,13 @@ export const dynamic = 'force-dynamic';
 const SHOW_HOME_BANNER = false;
 
 export default async function HomePage() {
-  const [platforms, categories] = await Promise.all([listReferralPlatforms(), listReferralCategories()]);
+  const [platforms, categories, brands] = await Promise.all([
+    listReferralPlatforms(),
+    listReferralCategories(),
+    // Published brands that list something; the built-in First Bank page
+    // until the brand migration has run.
+    loadPublishedBrands(),
+  ]);
   // Only categories that currently hold a public merchant, read per request so
   // an admin's rename or move shows without a deploy.
   const categoryOptions = publicCategoryOptions(categories, platforms);
@@ -40,7 +47,7 @@ export default async function HomePage() {
       showBanner={SHOW_HOME_BANNER}
       bannerSlides={bannerSlides}
       siteStats={siteStats}
-      brandHubs={listBrandHubs().map((hub) => ({ key: hub.key, linkText: hub.linkText, path: brandHubPath(hub.key) }))}
+      brandHubs={brandHomeLinks(brands)}
     />
   );
 }

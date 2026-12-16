@@ -15,6 +15,8 @@ export const dynamic = 'force-dynamic';
 function refreshPublicPages(slug) {
   revalidatePath('/');
   if (slug) revalidatePath(`/p/${slug}`);
+  // Brand pages list platforms by name, type and live code count.
+  revalidatePath('/brand/[brand]', 'page');
 }
 
 export async function PATCH(request, { params }) {

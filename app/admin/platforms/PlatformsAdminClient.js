@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ICON_LICENSES } from '@/lib/catalogImport';
+import { PRODUCT_TYPES } from '@/lib/brandPages';
 import CatalogImportPanel from './CatalogImportPanel';
 
 const STATUS_LABELS = {
@@ -85,8 +86,20 @@ function toForm(p) {
     codeHint: p.codeHint || '',
     isPopular: p.isPopular,
     aliases: (p.aliases || []).join(', '),
+    brandId: p.brandId || '',
+    productType: p.productType || '',
+    brandDisplayName: p.brandDisplayName || '',
+    brandSortOrder: p.brandSortOrder ?? '',
   };
 }
+
+const CODE_STATUS_LABELS = { active: '上架中', inactive: '已下架', reported: '被檢舉停用' };
+
+const MOVE_OUTCOME_TEXT = {
+  moved: '已搬移',
+  moved_inactive: '已搬移，但不符合目標平台的格式，已下架並通知主人',
+  duplicate_removed: '主人在目標平台已有同一組碼，這份重複的已移除',
+};
 
 function PlatformIcon({ platform, size = 40 }) {
   if (platform.iconUrl) {
@@ -102,7 +115,7 @@ function PlatformIcon({ platform, size = 40 }) {
   );
 }
 
-export default function PlatformsAdminClient({ initialPlatforms, categories }) {
+export default function PlatformsAdminClient({ initialPlatforms, categories, brandOptions = { ready: false, brands: [] } }) {
   const [platforms, setPlatforms] = useState(initialPlatforms);
   const [filter, setFilter] = useState(
     initialPlatforms.some((p) => p.status === 'pending') ? 'pending' : 'live',
@@ -115,6 +128,9 @@ export default function PlatformsAdminClient({ initialPlatforms, categories }) {
   const [isBusy, setIsBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [showImport, setShowImport] = useState(false);
+  // Single-code move: the edited platform's codes, loaded on demand.
+  const [codes, setCodes] = useState(null);
+  const [codeTargets, setCodeTargets] = useState({});
 
   const livePlatforms = useMemo(
     () => platforms.filter((p) => p.status === 'active' || p.status === 'wanted'),
@@ -142,6 +158,8 @@ export default function PlatformsAdminClient({ initialPlatforms, categories }) {
     setMergeTarget(presetMergeTarget);
     setRejectReason('');
     setFeedback(null);
+    setCodes(null);
+    setCodeTargets({});
   };
 
   const closeEditor = () => {
@@ -154,10 +172,66 @@ export default function PlatformsAdminClient({ initialPlatforms, categories }) {
     setPlatforms((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
   };
 
-  const formPayload = () => ({
-    ...form,
-    aliases: form.aliases.split(/[,，、\n]/).map((a) => a.trim()).filter(Boolean),
-  });
+  const formPayload = () => {
+    const { brandId, productType, brandDisplayName, brandSortOrder, ...fields } = form;
+    return {
+      ...fields,
+      aliases: form.aliases.split(/[,，、\n]/).map((a) => a.trim()).filter(Boolean),
+      // Only once the brand tables exist; otherwise the server leaves the
+      // brand columns alone.
+      ...(brandOptions.ready
+        ? { brand: { brandId, productType, displayName: brandDisplayName, sortOrder: brandSortOrder } }
+        : {}),
+    };
+  };
+
+  const loadCodes = async () => {
+    if (!editing) return;
+    setIsBusy(true);
+    try {
+      const res = await fetch(`/api/admin/platforms/${editing.id}/codes`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: data.message || '讀取邀請碼失敗' });
+        return;
+      }
+      setCodes(data.codes || []);
+    } catch {
+      setFeedback({ type: 'error', text: '讀取邀請碼失敗' });
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const moveCode = async (code) => {
+    const target = livePlatforms.find((p) => p.id === codeTargets[code.id]);
+    if (!editing || !target) return;
+    if (!confirm(`確定這組碼屬於「${target.name}」？\n${code.value}\n\n會套用目標平台的格式規則，並通知碼的主人。`)) return;
+
+    setIsBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/codes/move', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ codeId: code.id, fromPlatformId: editing.id, targetPlatformId: target.id, confirm: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: data.message || '搬移失敗' });
+        return;
+      }
+      setCodes((prev) => (prev || []).filter((c) => c.id !== code.id));
+      // Both platforms' counts changed.
+      const fresh = await fetch('/api/admin/platforms').then((r) => r.json()).catch(() => null);
+      if (fresh?.platforms) setPlatforms(fresh.platforms);
+      setFeedback({ type: 'success', text: `${MOVE_OUTCOME_TEXT[data.outcome] || '已搬移'}（→ ${data.target.name}）` });
+    } catch {
+      setFeedback({ type: 'error', text: '搬移失敗，請稍後再試' });
+    } finally {
+      setIsBusy(false);
+    }
+  };
 
   const runAction = async (action, extra, successText) => {
     if (!editing) return;
@@ -450,6 +524,65 @@ export default function PlatformsAdminClient({ initialPlatforms, categories }) {
               </label>
             </div>
 
+            <div className="pa-section">
+              <h3>品牌頁</h3>
+              {brandOptions.ready ? (
+                <div className="pa-form">
+                  <label className="pa-field">
+                    <span>品牌（可不填）</span>
+                    <select
+                      value={form.brandId}
+                      onChange={(e) => setForm((prev) => ({
+                        ...prev,
+                        brandId: e.target.value,
+                        ...(e.target.value ? {} : { productType: '', brandDisplayName: '', brandSortOrder: '' }),
+                      }))}
+                    >
+                      <option value="">— 不屬於任何品牌 —</option>
+                      {brandOptions.brands.map((b) => (
+                        <option key={b.id} value={b.id}>{b.name}{b.isPublished ? '' : '（未發布）'}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="pa-field">
+                    <span>產品類型</span>
+                    <select
+                      value={form.productType}
+                      disabled={!form.brandId}
+                      onChange={(e) => setField('productType', e.target.value)}
+                    >
+                      <option value="">請選擇…</option>
+                      {PRODUCT_TYPES.map((t) => (
+                        <option key={t.id} value={t.id}>{t.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="pa-field">
+                    <span>品牌頁短名（不含品牌名，例如「吉鶴卡」）</span>
+                    <input
+                      value={form.brandDisplayName}
+                      disabled={!form.brandId}
+                      placeholder={form.name}
+                      onChange={(e) => setField('brandDisplayName', e.target.value)}
+                    />
+                  </label>
+                  <label className="pa-field">
+                    <span>品牌頁排序（小的在前，可留空）</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="9999"
+                      value={form.brandSortOrder}
+                      disabled={!form.brandId}
+                      onChange={(e) => setField('brandSortOrder', e.target.value)}
+                    />
+                  </label>
+                </div>
+              ) : (
+                <p className="admin-setting-hint">品牌功能尚未啟用：資料庫還沒有品牌表。</p>
+              )}
+            </div>
+
             <p className="admin-setting-hint">
               核准或修改格式規則時，不符合新規則的邀請碼會被下架，並通知擁有者修正。
             </p>
@@ -495,6 +628,54 @@ export default function PlatformsAdminClient({ initialPlatforms, categories }) {
                 </button>
               )}
             </div>
+
+            {['active', 'wanted', 'inactive'].includes(editing.status) && (
+              <div className="pa-section">
+                <h3>搬移單組邀請碼</h3>
+                <p className="admin-setting-hint">
+                  只搬已確認屬於目標產品的碼，一次一組。會套用目標平台的格式規則（不符合的會下架）；
+                  主人在目標平台已有同一組碼時不會變成兩組；碼的主人會收到通知。
+                </p>
+                {codes === null ? (
+                  <button type="button" className="pa-secondary-btn" disabled={isBusy} onClick={loadCodes}>
+                    列出這個平台的邀請碼（{editing.totalCodes} 組）
+                  </button>
+                ) : codes.length === 0 ? (
+                  <p className="pa-empty">這個平台沒有邀請碼</p>
+                ) : (
+                  <ul className="pa-code-list">
+                    {codes.map((c) => (
+                      <li key={c.id} className="pa-code-row">
+                        <div className="pa-code-value">{c.value}</div>
+                        <div className="pa-row-meta">
+                          {CODE_STATUS_LABELS[c.status] || c.status} · {c.hasOwner ? '會員分享' : '匯入資料'} · {new Date(c.createdAt).toLocaleDateString('zh-TW')}
+                        </div>
+                        <div className="pa-inline">
+                          <select
+                            value={codeTargets[c.id] || ''}
+                            aria-label="目標平台"
+                            onChange={(e) => setCodeTargets((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                          >
+                            <option value="">搬到…</option>
+                            {livePlatforms.filter((p) => p.id !== editing.id).map((p) => (
+                              <option key={p.id} value={p.id}>{p.name}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            className="pa-secondary-btn"
+                            disabled={isBusy || !codeTargets[c.id]}
+                            onClick={() => moveCode(c)}
+                          >
+                            搬移
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             {['pending', 'rejected'].includes(editing.status) && (
               <>

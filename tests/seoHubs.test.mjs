@@ -5,14 +5,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  brandHubPath,
-  brandHubUrl,
-  brandHubsForPlatform,
-  buildBrandHubSitemapEntries,
-  findBrandHubForQuery,
-  getBrandHub,
-  listBrandHubs,
-} from '../lib/brandHubs.js';
+  LEGACY_BRANDS,
+  brandHomeLinks,
+  brandPath,
+  brandUrl,
+  buildBrandSitemapEntries,
+  findBrandForQuery,
+} from '../lib/brandPages.js';
 import { findPlatformForQuery, platformPath } from '../lib/platformSearch.js';
 import { reportOutcome } from '../lib/reportOutcome.js';
 import { siteYear } from '../lib/siteYear.js';
@@ -25,64 +24,56 @@ function source(path) {
   return readFileSync(new URL(path, import.meta.url), 'utf8');
 }
 
-// --- brand hubs -------------------------------------------------------------
+// --- built-in First Bank page (used until the brand migration runs) ---------
 
-test('the only hub is First Bank, listing exactly the three verified slugs', () => {
-  assert.deepEqual(listBrandHubs().map((hub) => hub.key), ['firstbank']);
-  const hub = getBrandHub('firstbank');
-  assert.deepEqual(hub.platforms.map((p) => p.slug), FIRST_BANK_SLUGS);
-  for (const platform of hub.platforms) {
+const LEGACY = LEGACY_BRANDS[0];
+const HOME_BRANDS = brandHomeLinks(LEGACY_BRANDS);
+
+test('the only built-in brand is First Bank, listing exactly the three verified slugs', () => {
+  assert.deepEqual(LEGACY_BRANDS.map((brand) => brand.key), ['firstbank']);
+  assert.equal(LEGACY.legacy, true);
+  assert.deepEqual(LEGACY.platforms.map((p) => p.slug), FIRST_BANK_SLUGS);
+  for (const platform of LEGACY.platforms) {
     assert.ok(platform.name.trim(), platform.slug);
     assert.ok(platform.label.trim(), platform.slug);
   }
 });
 
-test('the hub has its own title, heading and description', () => {
-  const hub = getBrandHub('firstbank');
+test('the brand has its own title, heading and description', () => {
   for (const field of ['title', 'heading', 'description', 'intro']) {
-    assert.ok(hub[field].trim(), field);
+    assert.ok(LEGACY[field].trim(), field);
   }
-  assert.notEqual(hub.title, hub.heading);
-  assert.notEqual(hub.title, hub.description);
+  assert.notEqual(LEGACY.title, LEGACY.heading);
+  assert.notEqual(LEGACY.title, LEGACY.description);
   // Not the merchant page title pattern, so it does not compete with /p pages.
-  assert.doesNotMatch(hub.title, /邀請碼・推薦碼$/);
+  assert.doesNotMatch(LEGACY.title, /邀請碼・推薦碼$/);
 });
 
-test('hub copy makes no reward claims', () => {
-  const hub = getBrandHub('firstbank');
-  const text = [hub.title, hub.heading, hub.description, hub.intro, ...hub.platforms.map((p) => p.name + p.label)].join('\n');
+test('brand copy makes no reward claims', () => {
+  const text = [LEGACY.title, LEGACY.heading, LEGACY.description, LEGACY.intro, ...LEGACY.platforms.map((p) => p.name + p.label)].join('\n');
   assert.doesNotMatch(text, /NT\$|新臺幣|新台幣|\d+\s*元|回饋|現金|%/);
 });
 
-test('hub lookups ignore unknown and prototype keys', () => {
-  for (const key of ['esun', 'FirstBank', '__proto__', 'constructor', 'toString', undefined, null]) {
-    assert.equal(getBrandHub(key), null, String(key));
-  }
+test('the built-in copy cannot be mutated at runtime', () => {
+  assert.ok(Object.isFrozen(LEGACY_BRANDS));
+  assert.ok(Object.isFrozen(LEGACY));
+  assert.ok(Object.isFrozen(LEGACY.platforms));
+  assert.ok(Object.isFrozen(LEGACY.platforms[0]));
 });
 
-test('the registry cannot be mutated at runtime', () => {
-  const hub = getBrandHub('firstbank');
-  assert.ok(Object.isFrozen(hub));
-  assert.ok(Object.isFrozen(hub.platforms));
-  assert.ok(Object.isFrozen(hub.platforms[0]));
-});
-
-test('hub URLs: self canonical and sitemap use the same string', () => {
-  assert.equal(brandHubPath('firstbank'), '/brand/firstbank');
-  assert.equal(brandHubUrl(BASE, 'firstbank'), `${BASE}/brand/firstbank`);
-  assert.deepEqual(buildBrandHubSitemapEntries(BASE), [
+test('brand URLs: self canonical and sitemap use the same string', () => {
+  assert.equal(brandPath('firstbank'), '/brand/firstbank');
+  assert.equal(brandUrl(BASE, 'firstbank'), `${BASE}/brand/firstbank`);
+  assert.deepEqual(buildBrandSitemapEntries(BASE, LEGACY_BRANDS), [
     { url: `${BASE}/brand/firstbank`, changeFrequency: 'weekly', priority: 0.6 },
   ]);
-  assert.equal('lastModified' in buildBrandHubSitemapEntries(BASE)[0], false);
+  assert.equal('lastModified' in buildBrandSitemapEntries(BASE, LEGACY_BRANDS)[0], false);
 });
 
-test('each First Bank platform links back to the hub, others do not', () => {
-  for (const slug of FIRST_BANK_SLUGS) {
-    assert.deepEqual(brandHubsForPlatform(slug).map((hub) => hub.key), ['firstbank'], slug);
-  }
-  for (const slug of ['foodpanda', 'ileo', '', undefined, null]) {
-    assert.deepEqual(brandHubsForPlatform(slug), [], String(slug));
-  }
+test('the built-in home link keeps its text and path', () => {
+  assert.deepEqual(HOME_BRANDS.map(({ key, linkText, path }) => ({ key, linkText, path })), [
+    { key: 'firstbank', linkText: '第一銀行 First Bank', path: '/brand/firstbank' },
+  ]);
 });
 
 // --- platform paths and search ----------------------------------------------
@@ -126,24 +117,25 @@ test('empty, unknown and malformed input falls back (null)', () => {
   assert.equal(findPlatformForQuery([{ id: 9, name: 'NoSlug' }], 'NoSlug'), null);
 });
 
-test('an exact First Bank brand name finds the hub; anything else does not', () => {
+test('an exact First Bank brand name finds the brand; anything else does not', () => {
   for (const query of ['firstbank', 'FirstBank', 'first bank', '  First   Bank ', 'ＦＩＲＳＴ ＢＡＮＫ', '第一銀行']) {
-    assert.equal(findBrandHubForQuery(query)?.key, 'firstbank', query);
+    assert.equal(findBrandForQuery(HOME_BRANDS, query)?.key, 'firstbank', query);
   }
   for (const query of ['first', 'bank', '第一', '第一銀行 信用卡', 'iLEO信用卡', '', '   ', undefined, null, 42]) {
-    assert.equal(findBrandHubForQuery(query), null, String(query));
+    assert.equal(findBrandForQuery(HOME_BRANDS, query), null, String(query));
   }
+  assert.equal(findBrandForQuery(null, 'firstbank'), null);
 });
 
-test('home search checks the brand hub before platform matching and the random code', () => {
+test('home search checks the brand before platform matching and the random code', () => {
   const home = source('../app/home-client.js');
-  const hub = home.indexOf('findBrandHubForQuery(query)');
+  const hub = home.indexOf('findBrandForQuery(brandHubs, query)');
   const platform = home.indexOf('findPlatformForQuery(platforms, query)');
   const fallback = home.indexOf('searchPlatform(query ? { query, excludeIds: [] } : { excludeIds: [] })');
   assert.ok(hub > -1 && hub < platform && platform < fallback);
-  assert.match(home, /router\.push\(brandHubPath\(hub\.key\)\)/);
+  assert.match(home, /router\.push\(hub\.path\)/);
   // The empty query never reaches either lookup.
-  assert.match(home, /const hub = query \? findBrandHubForQuery\(query\) : null;/);
+  assert.match(home, /const hub = query \? findBrandForQuery\(brandHubs, query\) : null;/);
 });
 
 // --- reporting from merchant pages ------------------------------------------
@@ -231,19 +223,21 @@ test('home cards and suggestions are real links; search navigates on a clear mat
   assert.match(home, /className="brand-hub-links"/);
 });
 
-test('hub page, platform pages and sitemap use the shared hub registry', () => {
+test('brand page, platform pages and sitemap read brands through the shared helpers', () => {
   const hubPage = source('../app/brand/[brand]/page.js');
-  assert.match(hubPage, /dynamicParams = false/);
   assert.match(hubPage, /canonical: url/);
   assert.match(hubPage, /href=\{platformPath\(platform\.slug\)\}/);
+  assert.match(hubPage, /href=\{platformPath\(product\.slug\)\}/);
+  assert.match(hubPage, /robots: merchantRobots\(\{ indexable: brandIndexable\(brand\) \}\)/);
   assert.doesNotMatch(hubPage, /'use client'|FAQPage/);
 
   const platformPage = source('../app/p/[slug]/page.js');
-  assert.match(platformPage, /brandHubsForPlatform\(platform\.slug\)/);
-  assert.match(platformPage, /href=\{brandHubPath\(hub\.key\)\}/);
+  assert.match(platformPage, /loadPlatformBrand\(platform\.slug\)/);
+  assert.match(platformPage, /href=\{brandPath\(brand\.key\)\}/);
+  assert.match(platformPage, /href=\{brandPath\(crumbBrand\.key\)\}/);
 
   const sitemap = source('../app/sitemap.js');
-  assert.match(sitemap, /buildBrandHubSitemapEntries\(base\)/);
+  assert.match(sitemap, /buildBrandSitemapEntries\(base, brands\)/);
 });
 
 test('the verified registry stays out of client components', () => {

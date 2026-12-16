@@ -354,6 +354,30 @@
     cursor: not-allowed;
 }
 
+.pa-code-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+}
+
+.pa-code-row {
+    border: 1px solid #eee;
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+
+.pa-code-value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.pa-code-row .pa-inline {
+    margin-top: 8px;
+}
+
 .pa-provenance {
     display: grid;
     gap: 4px;
