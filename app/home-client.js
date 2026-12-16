@@ -12,6 +12,7 @@ import { authClient } from '@/lib/auth-client';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { brandHubPath, findBrandHubForQuery } from '@/lib/brandHubs';
 import { findPlatformForQuery, platformPath } from '@/lib/platformSearch';
+import { filterPlatformsByCategory, resolveCategorySelection } from '@/lib/categoryFilter';
 import { reportOutcome } from '@/lib/reportOutcome';
 import HomeBanner from './components/HomeBanner';
 import ReportModal, { useReportThreshold } from './components/ReportModal';
@@ -39,7 +40,7 @@ function getDisplayValue(inviteCode, t) {
     return inviteCode.code || t('home.referralLinkFallback');
 }
 
-export default function HomeClient({ initialPlatforms = [], showBanner = false, bannerSlides = [], siteStats = null, brandHubs = [] }) {
+export default function HomeClient({ initialPlatforms = [], categoryOptions = [], showBanner = false, bannerSlides = [], siteStats = null, brandHubs = [] }) {
     const { t } = useLanguage();
     const router = useRouter();
     const session = authClient.useSession();
@@ -74,6 +75,16 @@ export default function HomeClient({ initialPlatforms = [], showBanner = false, 
         [platforms],
     );
 
+    // Category filter: narrows the platforms already on the page by stable
+    // category id. Choosing one only filters what is listed; it never fetches
+    // or hands out a code. '' means all.
+    const [categoryId, setCategoryId] = useState('');
+    const activeCategoryId = resolveCategorySelection(categoryOptions, categoryId);
+    const categoryPlatforms = useMemo(
+        () => (activeCategoryId ? filterPlatformsByCategory(platforms, activeCategoryId) : []),
+        [platforms, activeCategoryId],
+    );
+
     const handleSearchInput = (value) => {
         setSearchInput(value);
 
@@ -85,7 +96,7 @@ export default function HomeClient({ initialPlatforms = [], showBanner = false, 
         const searchTerm = value.toLowerCase();
         // Platforms with codes first; ones we carry but have no code for are
         // still listed, clearly marked, so the search does not look broken.
-        const matches = platforms
+        const matches = filterPlatformsByCategory(platforms, activeCategoryId)
             .filter((platform) => platform.name.toLowerCase().includes(searchTerm))
             .sort((a, b) => (b.codeCount > 0 ? 1 : 0) - (a.codeCount > 0 ? 1 : 0))
             .slice(0, 8);
@@ -117,6 +128,16 @@ export default function HomeClient({ initialPlatforms = [], showBanner = false, 
 
     const randomSearch = () => {
         const query = searchInput.trim();
+        if (activeCategoryId && query) {
+            setShowSuggestions(false);
+            const match = findPlatformForQuery(categoryPlatforms, query);
+            if (match) {
+                router.push(platformPath(match.slug));
+            } else {
+                showMessage(t('home.categoryNoMatches'), 'error');
+            }
+            return;
+        }
         // A brand's exact name goes to its overview page, before any single
         // platform under that brand can claim the query.
         const hub = query ? findBrandHubForQuery(query) : null;
@@ -323,10 +344,41 @@ export default function HomeClient({ initialPlatforms = [], showBanner = false, 
                     </button>
                 </div>
 
+                {categoryOptions.length > 0 && (
+                    <div className="category-filter" role="group" aria-label={t('home.categoryFilterLabel')}>
+                        <button
+                            type="button"
+                            className={`category-chip ${activeCategoryId === '' ? 'active' : ''}`}
+                            aria-pressed={activeCategoryId === ''}
+                            onClick={() => { setCategoryId(''); setShowSuggestions(false); }}
+                        >
+                            {t('home.categoryAll')}
+                        </button>
+                        {categoryOptions.map((option) => (
+                            <button
+                                type="button"
+                                key={option.id}
+                                className={`category-chip ${activeCategoryId === option.id ? 'active' : ''}`}
+                                aria-pressed={activeCategoryId === option.id}
+                                onClick={() => { setCategoryId(option.id); setShowSuggestions(false); }}
+                            >
+                                {option.name}
+                            </button>
+                        ))}
+                    </div>
+                )}
+
                 <div className="popular-platforms">
-                    <h3 className="platforms-title">{t('home.platformsTitle')}</h3>
+                    <h3 className="platforms-title">
+                        {activeCategoryId
+                            ? categoryOptions.find((option) => option.id === activeCategoryId)?.name
+                            : t('home.platformsTitle')}
+                    </h3>
+                    {activeCategoryId && categoryPlatforms.length === 0 && (
+                        <p className="category-empty">{t('home.categoryNoMatches')}</p>
+                    )}
                     <div className="platforms-grid">
-                        {popularPlatforms.map((platform) => (
+                        {(activeCategoryId ? categoryPlatforms : popularPlatforms).map((platform) => (
                             // A real link to the platform page, for clicks and
                             // crawlers alike; the page hands out the code.
                             <Link
