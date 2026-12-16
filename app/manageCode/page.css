@@ -780,6 +780,47 @@
     color: #1d6b38;
 }
 
+.paste-box {
+    border: 1px dashed #b9d7e3;
+    border-radius: 10px;
+    padding: 12px;
+}
+
+.paste-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.paste-actions .btn {
+    min-height: 44px;
+}
+
+.paste-review {
+    margin-top: 12px;
+    padding: 12px;
+    background: #f4fafc;
+    border-radius: 10px;
+}
+
+.paste-review-title {
+    font-weight: 600;
+}
+
+.paste-field-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: 10px;
+}
+
+.paste-value {
+    font-size: 13px;
+    word-break: break-all;
+    line-height: 1.5;
+}
+
 .code-value-url {
     font-size: 13px;
     word-break: break-all;
