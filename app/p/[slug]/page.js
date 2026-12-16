@@ -3,7 +3,8 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getPlatformBySlug, listPlatformSlugs, listReferralPlatforms } from '@/lib/referralData';
 import { loadMerchantPage, merchantRobots, merchantUrl, serializeJsonLd } from '@/lib/merchantPages';
-import { brandHubPath, brandHubsForPlatform } from '@/lib/brandHubs';
+import { brandPath, brandUrl, productTypeById } from '@/lib/brandPages';
+import { loadPlatformBrand } from '@/lib/brandServer';
 import { getSiteUrl } from '@/lib/siteUrl';
 import PlatformPageClient from './PlatformPageClient';
 import './platform.css';
@@ -74,7 +75,13 @@ export default async function PlatformPage({ params }) {
 
   const { platform, verifiedContent } = page;
   const pageUrl = merchantUrl(getSiteUrl(), platform.slug);
-  const brandHubs = brandHubsForPlatform(platform.slug);
+  const base = getSiteUrl();
+  // The published brand this page belongs to, if any. The built-in First Bank
+  // page (before the brand migration) keeps its old back link only; brands
+  // from the database also go into the breadcrumb.
+  const brand = await loadPlatformBrand(platform.slug);
+  const crumbBrand = brand && !brand.legacy ? brand : null;
+  const crumbType = crumbBrand ? productTypeById(crumbBrand.productType) : null;
 
   let related = [];
   try {
@@ -95,11 +102,20 @@ export default async function PlatformPage({ params }) {
     about: { '@type': 'Thing', name: platform.name },
     breadcrumb: {
       '@type': 'BreadcrumbList',
-      itemListElement: [
-        { '@type': 'ListItem', position: 1, name: '首頁', item: getSiteUrl() },
-        { '@type': 'ListItem', position: 2, name: platform.categoryName },
-        { '@type': 'ListItem', position: 3, name: platform.name },
-      ],
+      itemListElement: crumbBrand
+        ? [
+          { '@type': 'ListItem', position: 1, name: '首頁', item: base },
+          { '@type': 'ListItem', position: 2, name: crumbBrand.name, item: brandUrl(base, crumbBrand.key) },
+          ...(crumbType
+            ? [{ '@type': 'ListItem', position: 3, name: crumbType.label, item: `${brandUrl(base, crumbBrand.key)}#${crumbType.anchor}` }]
+            : []),
+          { '@type': 'ListItem', position: crumbType ? 4 : 3, name: platform.name },
+        ]
+        : [
+          { '@type': 'ListItem', position: 1, name: '首頁', item: base },
+          { '@type': 'ListItem', position: 2, name: platform.categoryName },
+          { '@type': 'ListItem', position: 3, name: platform.name },
+        ],
     },
   };
 
@@ -113,7 +129,19 @@ export default async function PlatformPage({ params }) {
       <nav className="platform-breadcrumb" aria-label="breadcrumb">
         <Link href="/">首頁</Link>
         <span aria-hidden="true"> / </span>
-        <span>{platform.categoryName}</span>
+        {crumbBrand ? (
+          <>
+            <Link href={brandPath(crumbBrand.key)}>{crumbBrand.name}</Link>
+            {crumbType && (
+              <>
+                <span aria-hidden="true"> / </span>
+                <Link href={`${brandPath(crumbBrand.key)}#${crumbType.anchor}`}>{crumbType.label}</Link>
+              </>
+            )}
+          </>
+        ) : (
+          <span>{platform.categoryName}</span>
+        )}
       </nav>
 
       <h1 className="platform-title">{platform.name} 邀請碼・推薦碼</h1>
@@ -162,15 +190,13 @@ export default async function PlatformPage({ params }) {
 
       <PlatformPageClient platform={platform} />
 
-      {brandHubs.length > 0 && (
+      {brand && (
         <nav className="platform-related" aria-label="品牌總覽">
-          <h2>更多{brandHubs.map((hub) => hub.name).join('、')}推薦頁面</h2>
+          <h2>更多{brand.name}推薦頁面</h2>
           <ul>
-            {brandHubs.map((hub) => (
-              <li key={hub.key}>
-                <Link href={brandHubPath(hub.key)}>{hub.heading}</Link>
-              </li>
-            ))}
+            <li>
+              <Link href={brandPath(brand.key)}>{brand.heading}</Link>
+            </li>
           </ul>
         </nav>
       )}

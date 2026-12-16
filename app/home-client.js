@@ -10,7 +10,7 @@ import {
 } from '@/lib/referralApi';
 import { authClient } from '@/lib/auth-client';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { brandHubPath, findBrandHubForQuery } from '@/lib/brandHubs';
+import { findBrandForQuery } from '@/lib/brandPages';
 import { findPlatformForQuery, platformPath } from '@/lib/platformSearch';
 import { filterPlatformsByCategory, resolveCategorySelection } from '@/lib/categoryFilter';
 import { reportOutcome } from '@/lib/reportOutcome';
@@ -140,10 +140,10 @@ export default function HomeClient({ initialPlatforms = [], categoryOptions = []
         }
         // A brand's exact name goes to its overview page, before any single
         // platform under that brand can claim the query.
-        const hub = query ? findBrandHubForQuery(query) : null;
+        const hub = query ? findBrandForQuery(brandHubs, query) : null;
         if (hub) {
             setShowSuggestions(false);
-            router.push(brandHubPath(hub.key));
+            router.push(hub.path);
             return;
         }
         // A query that clearly names one platform goes to that platform's

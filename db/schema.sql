@@ -237,3 +237,48 @@ begin
       check (use_limit is null or use_limit between 1 and 1000);
   end if;
 end $$;
+
+-- Brand pages (DAI-181). Brand rows are data, created by
+-- db/migrations/2026-12-17-referral-brands.sql.
+create table if not exists referral_brands (
+  id text primary key,
+  key text not null unique check (key ~ '^[a-z0-9][a-z0-9-]{0,39}$'),
+  name text not null,
+  -- Page <title>; the h1 when null.
+  title text,
+  heading text not null,
+  description text not null,
+  intro text,
+  -- Home page link text; the name when null.
+  link_text text,
+  -- Exact home-search queries that mean the whole brand, besides key and name.
+  search_terms text[] not null default '{}',
+  sort_order integer not null default 0,
+  is_published boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- restrict, not set null: a branded platform must always have a type, and a
+-- brand that still has platforms should not vanish from under them.
+alter table referral_platforms add column if not exists brand_id text references referral_brands(id) on delete restrict;
+alter table referral_platforms add column if not exists product_type text;
+-- Short name on the brand page ("吉鶴卡"); the platform's full name keeps the
+-- brand prefix because link checks and paste matching rely on it.
+alter table referral_platforms add column if not exists brand_display_name text;
+alter table referral_platforms add column if not exists brand_sort_order integer;
+
+alter table referral_platforms drop constraint if exists referral_platforms_product_type_check;
+alter table referral_platforms add constraint referral_platforms_product_type_check
+  check (product_type is null or product_type in ('credit_card', 'bank_account'));
+
+-- Brand fields only make sense together: a branded platform has a type, an
+-- unbranded one has none of them.
+alter table referral_platforms drop constraint if exists referral_platforms_brand_fields_check;
+alter table referral_platforms add constraint referral_platforms_brand_fields_check
+  check (
+    (brand_id is not null and product_type is not null)
+    or (brand_id is null and product_type is null and brand_display_name is null and brand_sort_order is null)
+  );
+
+create index if not exists referral_platforms_brand_id_idx on referral_platforms(brand_id) where brand_id is not null;
