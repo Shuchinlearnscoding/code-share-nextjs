@@ -78,6 +78,12 @@ export async function PATCH(request, { params }) {
         { status: 409 },
       );
     }
+    if (updated?.error === 'campaign_not_found') {
+      return NextResponse.json(
+        { code: updated.error, message: '此活動資料已不存在，無法更新這筆提交' },
+        { status: 409 },
+      );
+    }
 
     inviteCode = updated?.inviteCode ?? null;
   }

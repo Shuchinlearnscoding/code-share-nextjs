@@ -160,7 +160,13 @@ export default function PlatformPicker({
               >
                 <span className="platform-picker-name">{platform.name}</span>
                 <span className="platform-picker-meta">
-                  {platform.categoryName}
+                  {[
+                    platform.categoryName,
+                    platform.brandName,
+                    platform.productType === 'credit_card' ? '信用卡'
+                      : platform.productType === 'bank_account' ? '銀行帳戶' : null,
+                    platform.brandDisplayName,
+                  ].filter(Boolean).join(' · ')}
                   {platform.codeCount > 0
                     ? ` · ${t('manageCode.modal.codeCount', { count: platform.codeCount })}`
                     : ` · ${t('home.platformWanted')}`}

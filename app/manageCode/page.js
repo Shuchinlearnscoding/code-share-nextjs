@@ -27,6 +27,7 @@ export default function ManageCodePage() {
     const [editingCodeId, setEditingCodeId] = useState(null);
     const [formData, setFormData] = useState({
         platform: '',
+        campaignId: '',
         customPlatform: '',
         inviteCode: '',
         description: '',
@@ -52,6 +53,12 @@ export default function ManageCodePage() {
     const [isSaving, setIsSaving] = useState(false);
     const [isLoadingCodes, setIsLoadingCodes] = useState(true);
     const [platforms, setPlatforms] = useState([]);
+    const [campaignResult, setCampaignResult] = useState({
+        productId: null,
+        campaigns: null,
+        hasCampaigns: false,
+        error: false,
+    });
     // Share-text paste helper. Only lives in this component's memory: the raw
     // text is cleared on apply/discard/close and is never sent or stored.
     const [pasteText, setPasteText] = useState('');
@@ -84,6 +91,35 @@ export default function ManageCodePage() {
             .catch(() => setPlatforms([]));
     }, []);
 
+    useEffect(() => {
+        let cancelled = false;
+        const productId = formData.platform;
+        if (!productId || productId === 'other') {
+            return undefined;
+        }
+        fetch(`/api/referrals/campaigns?productId=${encodeURIComponent(productId)}`)
+            .then(async (res) => {
+                if (!res.ok) throw new Error('failed to load campaigns');
+                return res.json();
+            })
+            .then((data) => {
+                if (!cancelled) {
+                    setCampaignResult({
+                        productId,
+                        campaigns: data.campaigns || [],
+                        hasCampaigns: Boolean(data.hasCampaigns),
+                        error: false,
+                    });
+                }
+            })
+            .catch(() => {
+                if (!cancelled) setCampaignResult({ productId, campaigns: null, error: true });
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [formData.platform]);
+
     // Scroll lock belongs in an effect: assigning to document.body from an
     // event handler is what the react-hooks/immutability rule was flagging.
     useEffect(() => {
@@ -95,10 +131,21 @@ export default function ManageCodePage() {
     }, [showModal]);
 
     const selectedPlatform = platforms.find((p) => p.id === formData.platform) || null;
-    const acceptsUrl = selectedPlatform
+    const campaigns = campaignResult.productId === formData.platform ? campaignResult.campaigns || [] : [];
+    const hasCampaigns = campaignResult.productId === formData.platform && campaignResult.hasCampaigns;
+    const campaignLoading = Boolean(selectedPlatform && campaignResult.productId !== selectedPlatform.id);
+    const campaignLoadError = Boolean(
+        selectedPlatform && campaignResult.productId === selectedPlatform.id && campaignResult.error,
+    );
+    const selectedCampaign = campaigns.find((campaign) => campaign.id === formData.campaignId) || null;
+    const acceptsUrl = selectedCampaign
+        ? selectedCampaign.inputPolicy === 'url_only' || selectedCampaign.inputPolicy === 'either'
+        : selectedPlatform
         ? selectedPlatform.acceptsReferralUrl || !selectedPlatform.acceptsPlainCode
         : true;
-    const acceptsCode = selectedPlatform
+    const acceptsCode = selectedCampaign
+        ? selectedCampaign.inputPolicy === 'code_only' || selectedCampaign.inputPolicy === 'either'
+        : selectedPlatform
         ? selectedPlatform.acceptsPlainCode || !selectedPlatform.acceptsReferralUrl
         : true;
 
@@ -106,6 +153,8 @@ export default function ManageCodePage() {
     const isKnownMerchant = Boolean(merchantIdForPlatform(selectedPlatform));
 
     const codeFieldHint = (() => {
+        if (selectedCampaign?.inputPolicy === 'code_only') return t('manageCode.modal.codeOnly');
+        if (selectedCampaign?.inputPolicy === 'url_only') return t('manageCode.modal.urlOnly');
         if (!selectedPlatform) return t('manageCode.modal.codeHelp');
         if (selectedPlatform.codeHint) return selectedPlatform.codeHint;
         if (selectedPlatform.codeExample) {
@@ -237,7 +286,8 @@ export default function ManageCodePage() {
     const handlePlatformChange = (value) => {
         setFormData(prev => ({
             ...prev,
-            platform: value
+            platform: value,
+            campaignId: '',
         }));
         setShowCustomPlatform(value === 'other');
         setFormError(null);
@@ -286,6 +336,7 @@ export default function ManageCodePage() {
         setFormData((prev) => ({
             ...prev,
             platform: reviewPlatform?.id || 'other',
+            campaignId: '',
             customPlatform: requestedPlatformName || '',
             inviteCode: pasteReview.value,
             description: pasteReward.trim() || prev.description,
@@ -311,6 +362,7 @@ export default function ManageCodePage() {
         setEditingCodeId(null);
         setFormData({
             platform: '',
+            campaignId: '',
             customPlatform: '',
             inviteCode: '',
             description: '',
@@ -331,6 +383,7 @@ export default function ManageCodePage() {
         setEditingCodeId(codeId);
         setFormData({
             platform: target.platform,
+            campaignId: '',
             customPlatform: '',
             inviteCode: target.referralUrl || target.code || '',
             description: target.activityDescription || '',
@@ -403,13 +456,38 @@ export default function ManageCodePage() {
         setIsSaving(true);
         setFormError(null);
 
+        if (campaignLoadError) {
+            setFormError('無法載入活動，請重新選擇產品或稍後再試');
+            setIsSaving(false);
+            return;
+        }
+        if (!editingCodeId && campaignLoading) {
+            setFormError('活動資料載入中，請稍後再試');
+            setIsSaving(false);
+            return;
+        }
+        if (!editingCodeId && campaigns.length > 0 && !selectedCampaign) {
+            setFormError('此產品目前有活動，請選擇正確的活動');
+            setIsSaving(false);
+            return;
+        }
+        if (!editingCodeId && hasCampaigns && campaigns.length === 0) {
+            setFormError('此產品目前沒有開放中的活動，暫時無法新增');
+            setIsSaving(false);
+            return;
+        }
+
         if (selectedPlatform) {
             const check = validateInviteValue(
                 {
                     name: selectedPlatform.name,
                     slug: selectedPlatform.slug,
-                    acceptsPlainCode: selectedPlatform.acceptsPlainCode,
-                    acceptsReferralUrl: selectedPlatform.acceptsReferralUrl,
+                    acceptsPlainCode: selectedCampaign
+                        ? selectedCampaign.inputPolicy === 'code_only' || selectedCampaign.inputPolicy === 'either'
+                        : selectedPlatform.acceptsPlainCode,
+                    acceptsReferralUrl: selectedCampaign
+                        ? selectedCampaign.inputPolicy === 'url_only' || selectedCampaign.inputPolicy === 'either'
+                        : selectedPlatform.acceptsReferralUrl,
                     codePattern: selectedPlatform.codePattern,
                 },
                 formData.inviteCode,
@@ -472,6 +550,7 @@ export default function ManageCodePage() {
                         ...payload,
                         platformId: isCustomPlatform ? null : formData.platform,
                         platformName: isCustomPlatform ? formData.customPlatform.trim() : null,
+                        campaignId: selectedCampaign?.id || null,
                     }),
                 });
                 const data = await res.json().catch(() => ({}));
@@ -974,6 +1053,55 @@ export default function ManageCodePage() {
                                     />
                                     <div className="form-help">{t('manageCode.modal.platformHelp')}</div>
                                 </div>
+
+                                {selectedPlatform?.brandName && (
+                                    <div className="form-help">
+                                        {selectedPlatform.brandName}
+                                        {selectedPlatform.productType === 'credit_card' ? ' · 信用卡'
+                                            : selectedPlatform.productType === 'bank_account' ? ' · 銀行帳戶' : ''}
+                                        {selectedPlatform.brandDisplayName ? ` · ${selectedPlatform.brandDisplayName}` : ''}
+                                    </div>
+                                )}
+
+                                {selectedPlatform && campaignLoading && (
+                                    <div className="form-help">正在載入此產品的活動…</div>
+                                )}
+                                {selectedPlatform && campaignLoadError && (
+                                    <div className="form-help form-help-error">無法載入活動，請重新載入頁面後再試。</div>
+                                )}
+                                {selectedPlatform && hasCampaigns && campaigns.length === 0 && !campaignLoading && !campaignLoadError && (
+                                    <div className="form-help form-help-error">此產品目前沒有開放中的活動，暫時無法新增。</div>
+                                )}
+                                {selectedPlatform && !campaignLoading && !campaignLoadError && campaigns.length > 0 && (
+                                    <div className="form-group">
+                                        <label className="form-label" htmlFor="campaignId">活動（必選）</label>
+                                        <select
+                                            id="campaignId"
+                                            className="form-select"
+                                            name="campaignId"
+                                            value={formData.campaignId}
+                                            onChange={handleInputChange}
+                                            required
+                                        >
+                                            <option value="">選擇此產品的活動</option>
+                                            {campaigns.map((campaign) => (
+                                                <option key={campaign.id} value={campaign.id}>
+                                                    {campaign.name}{campaign.reward ? ` · ${campaign.reward}` : ''}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        {selectedCampaign?.reward && (
+                                            <div className="form-help">活動資訊：{selectedCampaign.reward}</div>
+                                        )}
+                                        {selectedCampaign && (
+                                            <div className="form-help">
+                                                {selectedCampaign.inputPolicy === 'code_only' ? '僅收邀請碼'
+                                                    : selectedCampaign.inputPolicy === 'url_only' ? '僅收推薦網址'
+                                                        : '邀請碼或推薦網址皆可'}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
 
                                 {showCustomPlatform && (
                                     <div className="form-group">
