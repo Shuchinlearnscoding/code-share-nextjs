@@ -124,6 +124,16 @@
     border-color: #0091AD;
 }
 
+.admin-campaign-form .admin-setting-input {
+    width: 100%;
+    max-width: 640px;
+    box-sizing: border-box;
+}
+
+.admin-campaign-form textarea {
+    font: inherit;
+}
+
 .admin-setting-hint {
     color: #999;
     font-size: 12px;

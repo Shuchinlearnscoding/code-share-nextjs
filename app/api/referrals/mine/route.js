@@ -34,6 +34,7 @@ export async function POST(request) {
   const value = (body?.value ?? body?.code ?? '').trim();
   const expiresAt = body?.expiresAt || null;
   const activityDescription = body?.activityDescription?.trim() || null;
+  const campaignId = typeof body?.campaignId === 'string' ? body.campaignId.trim() || null : null;
 
   if ((!platformId && !platformName) || !value) {
     return NextResponse.json({ message: '平台與邀請碼為必填' }, { status: 400 });
@@ -54,6 +55,7 @@ export async function POST(request) {
     expiresAt,
     activityDescription,
     useLimit: useLimit.value,
+    campaignId,
   });
 
   if (result.error === 'platform_not_found') {
@@ -109,8 +111,25 @@ export async function POST(request) {
   }
   if (result.error === 'limit_reached') {
     return NextResponse.json(
-      { code: result.error, message: '此平台的邀請碼已達上限（2 組）' },
+      {
+        code: result.error,
+        message: result.limit
+          ? `此活動每位貢獻者最多可新增 ${result.limit} 組`
+          : '此平台的邀請碼已達上限（2 組）',
+      },
       { status: 409 },
+    );
+  }
+  if (result.error === 'campaign_required') {
+    return NextResponse.json(
+      { code: result.error, message: '此產品須選擇有效活動才能新增，沒有開放中的活動時無法提交' },
+      { status: 409 },
+    );
+  }
+  if (result.error === 'campaign_not_found') {
+    return NextResponse.json(
+      { code: result.error, message: '此活動已結束或不屬於所選產品，請重新選擇' },
+      { status: 400 },
     );
   }
 
