@@ -308,8 +308,14 @@ dbTest('concurrent URL-only POST and PATCH duplicates resolve to a duplicate res
 test('all public redemption and count paths apply campaign lifecycle filtering', () => {
   const referral = source('lib/referralData.js');
   const brands = source('lib/brandData.js');
-  assert.match(referral, /campaign_id is null\s+or exists \([\s\S]*?c\.status = 'active'[\s\S]*?c\.ends_at > now\(\)/);
-  assert.match(referral, /filterClosedCampaignCodes\(sql, candidates\)/);
+  const matchQuery = referral.slice(
+    referral.indexOf('function activeCampaignCondition'),
+    referral.indexOf('export async function matchReferralCode'),
+  );
+  assert.match(matchQuery, /activeCampaignCondition\(sql, sql`ic\.campaign_id`\)/);
+  assert.match(matchQuery, /campaign\.status = 'active'/);
+  assert.match(matchQuery, /campaign\.ends_at > now\(\)/);
+  assert.doesNotMatch(referral, /filterClosedCampaignCodes\(sql, candidates\)/);
   assert.equal((referral.match(/getClosedCampaignCodeCounts\(sql,/g) || []).length, 3);
   assert.match(brands, /getClosedCampaignCodeCounts/);
 });
