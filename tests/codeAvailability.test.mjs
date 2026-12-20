@@ -131,10 +131,30 @@ test('within a tier the pick stays weighted by owner contribution', () => {
 
 test('the match query also filters exhausted and expired codes in SQL', () => {
   const source = readFileSync(new URL('../lib/referralData.js', import.meta.url), 'utf8');
+  const query = source.slice(
+    source.indexOf('async function queryMatchCandidates'),
+    source.indexOf('export async function matchReferralCode'),
+  );
+  assert.match(query, /ic\.exhausted_at is null/);
+  assert.match(query, /ic\.expires_at is null or ic\.expires_at > now\(\)/);
   const match = source.slice(source.indexOf('export async function matchReferralCode'));
-  assert.match(match, /ic\.exhausted_at is null/);
-  assert.match(match, /ic\.expires_at is null or ic\.expires_at > now\(\)/);
   assert.match(match, /pickCandidate\(/);
+});
+
+test('the match query selects the platform and filters campaigns in one round trip', () => {
+  const source = readFileSync(new URL('../lib/referralData.js', import.meta.url), 'utf8');
+  const query = source.slice(
+    source.indexOf('function activeCampaignCondition'),
+    source.indexOf('export async function matchReferralCode'),
+  );
+  const match = source.slice(source.indexOf('export async function matchReferralCode'));
+
+  assert.match(query, /with selected_platform as/);
+  assert.match(query, /referral_campaigns campaign/);
+  assert.match(query, /join selected_platform p on p\.id = ic\.platform_id/);
+  assert.match(match, /queryMatchCandidates\(sql/);
+  assert.match(match, /isMissingCampaignSchema\(error\)/);
+  assert.doesNotMatch(match, /findReferralPlatform|filterClosedCampaignCodes/);
 });
 
 test('migration adds the owner-declared columns without backfilling anything', () => {
