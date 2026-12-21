@@ -10,8 +10,9 @@ so behaviour stays in step with the site.
 
 | Screen | Website equivalent | API |
 | --- | --- | --- |
-| Home: search with suggestions, category filter, popular platforms, random code | `/` (`app/home-client.js`) | `GET /api/referrals/platforms`, `GET /api/referrals/match` |
-| Platform page: get a code, try another | `/p/[slug]` | `GET /api/referrals/match` |
+| Home: search that filters the list, category filter, popular platforms, random code | `/` (`app/home-client.js`) | `GET /api/referrals/platforms` |
+| Platform page: offer, get a code, other platforms in the category | `/p/[slug]` | same list |
+| Code sheet: the matched code, use, copy, share, try another, report | result card on `/` and `/p/[slug]` | `GET /api/referrals/match` |
 | Use a code: open the referral link or copy the code | same | `POST /api/referrals/events` (anonymous, best effort, as on the site) |
 
 Not in the app yet, so they open the website in Safari: sign-in, reporting a
@@ -21,8 +22,9 @@ and brand overview pages (no public API).
 ## Design
 
 The app uses the website's look: colours, type, pill buttons, cards, chips,
-tiles and logo. Tokens live in `src/theme.ts`; `DESIGN.md` summarises them
-and maps each component to its website counterpart.
+logo and copy, with native iOS structure and interaction (navigation stack,
+grouped lists, sheet, haptics, share sheet). Tokens live in `src/theme.ts`;
+`DESIGN.md` summarises them and the interaction rules.
 
 ## Run locally with Xcode
 

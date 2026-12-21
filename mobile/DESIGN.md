@@ -30,8 +30,10 @@ and `app/components/BrandMark.js` / `app/icon.svg` (logo).
 | notice | `#FFF8E6` / `#F0C36D` / `#7A5200` | "possibly claimed" box |
 | success, error, info | `#D4EDDA`, `#F8D7DA`, `#D1ECF1` (+ text and border) | `.message.*` boxes |
 
-Page background: `linear-gradient(160deg, #EAF8FC 0%, #FFFFFF 40%, #EAF8FC 100%)`,
-as on the site's `body`, drawn with React Native's built-in `backgroundImage`.
+Screens use `groupedBackground` (`#EAF8FC`, the site's pale teal) where iOS
+uses its grey grouped background, with white inset-grouped sections on top.
+`pageGradient` (the site's body gradient) stays in the theme for marketing
+surfaces but is not used behind lists.
 
 ## Type
 
@@ -62,19 +64,45 @@ Codes use Courier New, like the site's `.invite-code`.
   `0 20px 40px rgba(2,48,71,.08)`; suggestion list `0 10px 30px rgba(0,0,0,.15)`.
 - Touch targets are at least 44pt (chips are 36pt tall with 4pt hit slop).
 
+## Brand = website, behaviour = iOS
+
+Colours, logo, copy, pill buttons, chips and the dashed code box come from the
+website. Structure and interaction follow iOS:
+
+- Native stack (react-native-screens): system navigation bar, edge swipe
+  back, long-press back menu. The home bar shows the logo; detail screens show
+  the platform name. Header buttons are native bar items with SF Symbols
+  (`ellipsis.circle` menu on home, `safari` on a platform).
+- Lists, not web cards: platforms are inset-grouped rows (icon, name,
+  "category・N 組可用", chevron), 60pt tall. Website links use an ↗ accessory.
+- Search and category chips are pinned under the navigation bar; typing
+  filters the list in place; the keyboard's 搜尋 key runs the website's
+  random search; 取消 leaves search.
+- A code opens in a native sheet (`formSheet`, 72% / full detents, grabber,
+  swipe down to close) instead of growing the page.
+- One tap on the code copies it; copying or opening gives a success haptic
+  and a navy HUD pill above the home indicator. 分享 opens the iOS share sheet.
+- Loading shows skeleton rows in the shape of the content; pull to refresh
+  reloads the platform list without clearing it.
+- Dynamic Type: text scales; the logo is fixed and chips/search stop at 1.4x.
+- Light appearance only (the website has no dark theme).
+- No tab bar: the app has one top-level area. Add one when account features
+  (my codes, profile) move into the app.
+
 ## Components
 
-| Component | Website pattern |
+| Component | Pattern |
 | --- | --- |
-| `Logo`, `BrandMark` | header logo: navy tile with amber "P", "Promo" teal + "Horse" amber-brown |
-| `Screen` | page gradient, 16pt gutter, bottom padding above the home indicator |
-| `Card` | `section`: white, 1px `#CDEEF5` border, radius 8; `page`: radius 20, no border |
-| `Button` | pills: `action` (#0077A0), `brand` (#0091AD), `outline`, `brandOutline`, `danger`, `accent` |
-| `Chip` | category filter pill; filled `#0077A0` when selected |
-| `PlatformTile` | pale-teal tile with the site's emoji and name, two columns |
-| `InviteCodeCard` | `home` result card (code, category and verified pills) or `platform` result (dashed code box) |
-| `StatusMessage`, `Notice` | `.message` boxes and the amber "possibly claimed" box |
-| `EmptyState` | the branded 404 card: mark, headline, short copy, one pill action |
+| `Logo`, `BrandMark` | website header logo: navy tile with amber "P", "Promo" teal + "Horse" amber-brown |
+| `List` (`ListSection`, `ListRow`) | iOS inset-grouped list in brand colours |
+| `PlatformIcon` | the website's platform emoji in an app-icon square |
+| `SearchField` | UISearchBar look: filled field, magnifier, clear button, 取消 |
+| `Chip` | website category pill; filled `#0077A0` when selected |
+| `Button` | website pills (`action`, `brand`, `outline`, `brandOutline`, `danger`, `accent`) and iOS plain buttons (`plain`, `plainDanger`) |
+| `Toast` | iOS HUD pill for "copied" and errors |
+| `Skeleton` | placeholder rows and blocks while loading |
+| `Notice` | the website's amber "possibly claimed" box |
+| `EmptyState` | ContentUnavailableView layout with the website's 404 look |
 
 ## Product lines and copy
 
@@ -87,6 +115,7 @@ show them in the referral-code card.
 
 ## iPhone layout
 
-iPhone only, portrait. Checked at 390x844 pt: the native header is white with
-a hairline border and the logo; there are no bottom bars or fixed docks; the
-scroll content ends 24pt above the home indicator.
+iPhone only, portrait. Checked at 390x844 pt: on the home screen the search
+field, chips, the random-code action and 分享我的邀請碼 are all above the fold;
+there are no bottom bars or fixed docks; scroll views use automatic content
+insets for the navigation bar and home indicator.

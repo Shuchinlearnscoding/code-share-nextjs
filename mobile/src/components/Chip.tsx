@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { colors, radius, space, typography } from '@/theme';
+import { colors, maxFontScale, radius, space, typography } from '@/theme';
 
 /** Category filter pill (.category-chip); filled teal when selected. */
 export default function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
@@ -11,7 +11,7 @@ export default function Chip({ label, selected, onPress }: { label: string; sele
       hitSlop={{ top: 4, bottom: 4 }}
       style={({ pressed }) => [styles.chip, selected ? styles.selected : pressed ? styles.pressed : null]}
     >
-      <Text style={[styles.label, selected ? styles.selectedLabel : null]}>{label}</Text>
+      <Text style={[styles.label, selected ? styles.selectedLabel : null]} maxFontSizeMultiplier={maxFontScale}>{label}</Text>
     </Pressable>
   );
 }

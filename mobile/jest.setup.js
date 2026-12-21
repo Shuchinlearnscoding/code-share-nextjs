@@ -18,3 +18,9 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     getString: jest.fn(async () => ''),
   },
 }));
+
+jest.mock('react-native-haptic-feedback', () => ({
+  __esModule: true,
+  trigger: jest.fn(),
+  default: { trigger: jest.fn() },
+}));

@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, radius, space, touchTarget, typography } from '@/theme';
+import { buttonHeight, colors, radius, space, touchTarget, typography } from '@/theme';
 
 // The website's pill buttons:
 //   action        .search-button / .btn-use           (#0077A0, home page)
@@ -8,7 +8,17 @@ import { colors, radius, space, touchTarget, typography } from '@/theme';
 //   brandOutline  .platform-button.secondary          (merchant page)
 //   danger        .btn-report                         (red outline)
 //   accent        .btn-register                       (amber)
-export type ButtonVariant = 'action' | 'brand' | 'outline' | 'brandOutline' | 'danger' | 'accent';
+// plus iOS plain (borderless, tinted) buttons for secondary actions:
+//   plain, plainDanger
+export type ButtonVariant =
+  | 'action'
+  | 'brand'
+  | 'outline'
+  | 'brandOutline'
+  | 'danger'
+  | 'accent'
+  | 'plain'
+  | 'plainDanger';
 
 type Props = {
   title: string;
@@ -75,7 +85,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xxl,
   },
   md: { paddingVertical: space.md },
-  lg: { paddingVertical: 15 },
+  lg: { minHeight: buttonHeight, paddingVertical: space.md },
   disabledLabel: { color: colors.onDark },
 });
 
@@ -114,6 +124,20 @@ const looks = {
     disabled: { opacity: 0.6 },
     label: { color: colors.danger },
     pressedLabel: { color: colors.onDark },
+  }),
+  plain: StyleSheet.create({
+    container: { paddingHorizontal: space.md },
+    pressed: { opacity: 0.5 },
+    disabled: { opacity: 0.4 },
+    label: { color: colors.primaryDark },
+    pressedLabel: {},
+  }),
+  plainDanger: StyleSheet.create({
+    container: { paddingHorizontal: space.md },
+    pressed: { opacity: 0.5 },
+    disabled: { opacity: 0.4 },
+    label: { color: colors.danger },
+    pressedLabel: {},
   }),
   accent: StyleSheet.create({
     container: { backgroundColor: colors.accent },

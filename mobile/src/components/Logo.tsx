@@ -7,7 +7,7 @@ export default function Logo({ size = 24 }: { size?: number }) {
   return (
     <View style={styles.row} accessible accessibilityRole="header" accessibilityLabel="PromoHorse">
       <BrandMark size={size} />
-      <Text style={styles.wordmark}>
+      <Text style={styles.wordmark} maxFontSizeMultiplier={1}>
         Promo<Text style={styles.accent}>Horse</Text>
       </Text>
     </View>

@@ -7,7 +7,11 @@ type PlatformsState = {
   platforms: Platform[];
   categories: Category[];
   categoryOptions: { id: string; name: string }[];
+  /** Start over after an error: shows the loading state. */
   reload: () => void;
+  /** Pull to refresh: keeps the current list on screen while it reloads. */
+  refresh: () => Promise<void>;
+  refreshing: boolean;
 };
 
 const PlatformsContext = createContext<PlatformsState | null>(null);
@@ -21,6 +25,7 @@ export function PlatformsProvider({ children }: { children: ReactNode }) {
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [attempt, setAttempt] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,6 +49,20 @@ export function PlatformsProvider({ children }: { children: ReactNode }) {
     setAttempt((n) => n + 1);
   }, []);
 
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const data = await fetchReferralPlatforms();
+      setPlatforms(data.platforms || []);
+      setCategories(data.categories || []);
+      setStatus('ready');
+    } catch {
+      // Keep what is on screen; the list was fine a moment ago.
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
   const value = useMemo<PlatformsState>(
     () => ({
       status,
@@ -52,8 +71,10 @@ export function PlatformsProvider({ children }: { children: ReactNode }) {
       // Only categories that hold a listed platform, as on the website.
       categoryOptions: publicCategoryOptions(categories, platforms),
       reload,
+      refresh,
+      refreshing,
     }),
-    [status, platforms, categories, reload],
+    [status, platforms, categories, reload, refresh, refreshing],
   );
 
   return <PlatformsContext.Provider value={value}>{children}</PlatformsContext.Provider>;

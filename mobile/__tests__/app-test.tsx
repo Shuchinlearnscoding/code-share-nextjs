@@ -1,4 +1,5 @@
-import { Linking } from 'react-native';
+import { Linking, Share } from 'react-native';
+import { trigger } from 'react-native-haptic-feedback';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -6,6 +7,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import App from '../App';
 import { PlatformsProvider } from '@/lib/platforms';
 import type { RootStackParamList } from '@/navigation/types';
+import CodeScreen from '@/screens/CodeScreen';
 import NotFoundScreen from '@/screens/NotFoundScreen';
 import PlatformScreen from '@/screens/PlatformScreen';
 import { foodpandaCode, mockApi, platformsResponse, richartCode } from './fixtures';
@@ -33,6 +35,7 @@ async function renderPlatform(slug: string) {
       <NavigationContainer>
         <Stack.Navigator>
           <Stack.Screen name="Platform" component={PlatformScreen} initialParams={{ slug }} />
+          <Stack.Screen name="Code" component={CodeScreen} options={{ presentation: 'formSheet' }} />
         </Stack.Navigator>
       </NavigationContainer>
     </PlatformsProvider>,
@@ -52,7 +55,7 @@ describe('app startup', () => {
     mockSite();
     await renderApp();
 
-    expect(screen.getByText('搜尋邀請碼')).toBeTruthy();
+    expect(screen.getByLabelText('搜尋邀請碼')).toBeTruthy();
     expect(await screen.findByText('Richart')).toBeTruthy();
     expect(screen.getByText('Foodpanda')).toBeTruthy();
     // No code, so not a popular tile (same rule as the website).
@@ -75,18 +78,38 @@ describe('app startup', () => {
 });
 
 describe('home flows', () => {
-  test('random match shows a code and opening it records a use', async () => {
+  test('random match shows a code in a sheet and opening it records a use', async () => {
     const { calls } = mockSite();
     await renderApp();
     await screen.findByText('Richart');
 
-    await fireEvent.press(screen.getByText('隨機獲取邀請碼'));
+    await fireEvent.press(screen.getByRole('button', { name: '隨機獲取邀請碼' }));
     expect(await screen.findByText(richartCode.referralUrl!)).toBeTruthy();
 
     await fireEvent.press(screen.getByText('開啟推薦連結'));
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalledWith(richartCode.referralUrl));
     expect(calls.some((c) => c.url.pathname === '/api/referrals/events')).toBe(true);
     expect(await screen.findByText('已為您開啟推薦連結')).toBeTruthy();
+    expect(trigger).toHaveBeenCalledWith('notificationSuccess', expect.anything());
+  });
+
+  test('typing filters the platform list in place', async () => {
+    mockSite();
+    await renderApp();
+    await screen.findByText('Richart');
+
+    await fireEvent.changeText(screen.getByLabelText('搜尋邀請碼'), 'pan');
+    expect(screen.getByText('搜尋結果')).toBeTruthy();
+    expect(screen.getByText('Foodpanda')).toBeTruthy();
+    expect(screen.queryByText('Richart')).toBeNull();
+  });
+
+  test('share my codes is on the home screen and opens the website', async () => {
+    mockSite();
+    await renderApp();
+
+    await fireEvent.press(await screen.findByText('分享我的邀請碼'));
+    expect(Linking.openURL).toHaveBeenCalledWith('https://www.promohorse.com/manageCode');
   });
 
   test('a query naming one platform opens that platform page', async () => {
@@ -124,6 +147,47 @@ describe('platform screen', () => {
 
     await fireEvent.press(screen.getByText('複製邀請碼'));
     await waitFor(() => expect(Clipboard.setString).toHaveBeenCalledWith('PANDA123'));
+  });
+
+  test('one tap on the code copies it, with a haptic and a confirmation', async () => {
+    const { calls } = mockSite({ match: foodpandaCode });
+    await renderPlatform('foodpanda');
+
+    await fireEvent.press(await screen.findByText('取得 Foodpanda 邀請碼'));
+    await fireEvent.press(await screen.findByText('PANDA123'));
+
+    expect(Clipboard.setString).toHaveBeenCalledWith('PANDA123');
+    expect(trigger).toHaveBeenCalledWith('notificationSuccess', expect.anything());
+    expect(await screen.findByText(/邀請碼已複製/)).toBeTruthy();
+    expect(calls.some((c) => c.url.pathname === '/api/referrals/events')).toBe(true);
+  });
+
+  test('share opens the iOS share sheet with the code', async () => {
+    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'dismissedAction', activityType: undefined });
+    mockSite({ match: foodpandaCode });
+    await renderPlatform('foodpanda');
+
+    await fireEvent.press(await screen.findByText('取得 Foodpanda 邀請碼'));
+    await screen.findByText('PANDA123');
+    await fireEvent.press(screen.getByText('分享'));
+
+    expect(share).toHaveBeenCalledWith({ message: 'Foodpanda 邀請碼：PANDA123' });
+  });
+
+  test('try another never asks for a code already shown', async () => {
+    const { calls } = mockSite({ match: foodpandaCode });
+    await renderPlatform('foodpanda');
+
+    await fireEvent.press(await screen.findByText('取得 Foodpanda 邀請碼'));
+    await screen.findByText('PANDA123');
+    await fireEvent.press(screen.getByText('換一組'));
+
+    await waitFor(() => {
+      const matches = calls.filter((c) => c.url.pathname === '/api/referrals/match');
+      expect(matches).toHaveLength(2);
+      expect(matches[1].url.searchParams.get('excludeIds')).toBe('code-2');
+      expect(matches[1].url.searchParams.get('platformId')).toBe('p-foodpanda');
+    });
   });
 
   test('a platform without codes asks for one instead of offering a match', async () => {
