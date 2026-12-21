@@ -6,8 +6,9 @@ import { colors } from '@/theme';
 
 /**
  * 折扣碼 tab root: merchant discount codes, a product line separate from
- * member referral codes. Hidden until FEATURES.discountCodes is on; replace
- * this screen with the real list when the data exists.
+ * member referral codes. An intentional empty placeholder until the data
+ * exists (DAI-163, DAI-165, DAI-166, DAI-202); hide it with
+ * FEATURES.discountCodes. Replace this screen with the real list.
  */
 export default function DiscountCodesScreen() {
   return (
