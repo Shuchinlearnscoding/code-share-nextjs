@@ -9,6 +9,8 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "next-env.d.ts",
+      // The Expo app lints itself with its own config (mobile/eslint.config.js).
+      "mobile/**",
     ],
   },
 ];

@@ -91,6 +91,12 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+## iOS App
+
+`mobile/` is an Expo / React Native app for the public flows, built on the
+site's public API. It has its own `package.json`; see
+[mobile/README.md](./mobile/README.md) for running, checks and EAS/TestFlight builds.
+
 ## Environment Variables
 
 The future backend work should use environment variables like:
