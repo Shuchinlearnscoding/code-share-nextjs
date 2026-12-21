@@ -1,0 +1,9 @@
+# CocoaPods and Xcode build output stay local. The Xcode project, workspace,
+# and Podfile are committed so the app can be opened and built in Xcode.
+Pods/
+build/
+*.xcuserstate
+xcuserdata/
+DerivedData/
+.xcode.env.local
+*.jsbundle

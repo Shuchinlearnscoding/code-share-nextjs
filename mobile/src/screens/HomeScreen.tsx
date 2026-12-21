@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { filterPlatformsByCategory, resolveCategorySelection } from '@shared/categoryFilter';
 import { findPlatformForQuery, platformPath } from '@shared/platformSearch';
 import InviteCodeCard from '@/components/InviteCodeCard';
@@ -10,13 +10,12 @@ import { fetchReferralMatch, type InviteCode, type Platform } from '@/lib/api';
 import { applyInviteCode, confirmReportOnWebsite, openOnWebsite } from '@/lib/codeActions';
 import { t } from '@/lib/i18n';
 import { usePlatforms } from '@/lib/platforms';
+import type { RootStackParamList } from '@/navigation/types';
 
-function openPlatform(slug: string) {
-  router.push({ pathname: '/p/[slug]', params: { slug } });
-}
+type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
 /** The website's home page (app/home-client.js) without the paused banner. */
-export default function HomeScreen() {
+export default function HomeScreen({ navigation }: Props) {
   const { status, platforms, categoryOptions, reload } = usePlatforms();
   const [searchInput, setSearchInput] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -28,6 +27,10 @@ export default function HomeScreen() {
   const [missPlatformName, setMissPlatformName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<Message>(null);
+
+  const openPlatform = (slug: string) => {
+    navigation.navigate('Platform', { slug });
+  };
 
   useEffect(() => {
     if (!message) return;

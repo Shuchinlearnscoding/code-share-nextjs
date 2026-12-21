@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Link, Stack, useLocalSearchParams } from 'expo-router';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { platformPath } from '@shared/platformSearch';
 import InviteCodeCard from '@/components/InviteCodeCard';
 import StatusMessage, { type Message } from '@/components/StatusMessage';
@@ -9,10 +9,13 @@ import { fetchReferralMatch, type InviteCode } from '@/lib/api';
 import { applyInviteCode, confirmReportOnWebsite, openOnWebsite } from '@/lib/codeActions';
 import { t } from '@/lib/i18n';
 import { usePlatforms } from '@/lib/platforms';
+import type { RootStackParamList } from '@/navigation/types';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'Platform'>;
 
 /** The website's merchant page (app/p/[slug]) for one platform. */
-export default function PlatformScreen() {
-  const { slug } = useLocalSearchParams<{ slug: string }>();
+export default function PlatformScreen({ navigation, route }: Props) {
+  const { slug } = route.params;
   const { status, platforms, reload } = usePlatforms();
   const platform = platforms.find((p) => p.slug === slug) || null;
 
@@ -21,6 +24,10 @@ export default function PlatformScreen() {
   const [excludeIds, setExcludeIds] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<Message>(null);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ title: platform?.name ?? '' });
+  }, [navigation, platform]);
 
   useEffect(() => {
     if (!message) return;
@@ -31,7 +38,6 @@ export default function PlatformScreen() {
   if (status !== 'ready') {
     return (
       <View style={styles.center}>
-        <Stack.Screen options={{ title: '' }} />
         {status === 'loading' ? (
           <ActivityIndicator color={colors.navy} accessibilityLabel={t('app.loading')} />
         ) : (
@@ -49,9 +55,10 @@ export default function PlatformScreen() {
   if (!platform) {
     return (
       <View style={styles.center}>
-        <Stack.Screen options={{ title: '' }} />
         <Text style={styles.muted}>{t('app.platformNotFound')}</Text>
-        <Link href="/" style={styles.link}>{t('app.backHome')}</Link>
+        <Pressable onPress={() => navigation.navigate('Home')} accessibilityRole="link">
+          <Text style={styles.link}>{t('app.backHome')}</Text>
+        </Pressable>
       </View>
     );
   }
@@ -85,7 +92,6 @@ export default function PlatformScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Stack.Screen options={{ title: platform.name }} />
       <Text style={styles.breadcrumb}>{platform.categoryName}</Text>
       <Text style={styles.title} accessibilityRole="header">
         {t('app.platformTitle', { platform: platform.name })}

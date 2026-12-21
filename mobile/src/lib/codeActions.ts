@@ -1,6 +1,5 @@
 import { Alert, Linking } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
-import * as WebBrowser from 'expo-web-browser';
+import Clipboard from '@react-native-clipboard/clipboard';
 import { sendReferralEvent, type InviteCode } from './api';
 import { siteUrl } from './config';
 import { t } from './i18n';
@@ -18,14 +17,14 @@ export async function applyInviteCode(inviteCode: InviteCode): Promise<string> {
     return 'home.messages.linkOpened';
   }
   if (inviteCode.code) {
-    await Clipboard.setStringAsync(inviteCode.code);
+    Clipboard.setString(inviteCode.code);
     return 'home.messages.codeCopied';
   }
   return 'home.messages.thanksUse';
 }
 
 export function openOnWebsite(path: string) {
-  return WebBrowser.openBrowserAsync(siteUrl(path));
+  return Linking.openURL(siteUrl(path));
 }
 
 /**

@@ -1,12 +1,15 @@
 import { Linking } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
-import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import Clipboard from '@react-native-clipboard/clipboard';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import App from '../App';
+import { PlatformsProvider } from '@/lib/platforms';
+import type { RootStackParamList } from '@/navigation/types';
+import PlatformScreen from '@/screens/PlatformScreen';
 import { foodpandaCode, mockApi, platformsResponse, richartCode } from './fixtures';
 
-jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
-jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn(async () => ({ type: 'opened' })) }));
-
-const APP_DIR = './src/app';
+const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function mockSite({ match = richartCode }: { match?: typeof richartCode | null } = {}) {
   return mockApi((url) => {
@@ -17,6 +20,22 @@ function mockSite({ match = richartCode }: { match?: typeof richartCode | null }
     if (url.pathname === '/api/referrals/events') return { body: { ok: true } };
     return undefined;
   });
+}
+
+async function renderApp() {
+  return render(<App />);
+}
+
+async function renderPlatform(slug: string) {
+  return render(
+    <PlatformsProvider>
+      <NavigationContainer>
+        <Stack.Navigator>
+          <Stack.Screen name="Platform" component={PlatformScreen} initialParams={{ slug }} />
+        </Stack.Navigator>
+      </NavigationContainer>
+    </PlatformsProvider>,
+  );
 }
 
 beforeEach(() => {
@@ -30,9 +49,8 @@ afterEach(() => {
 describe('app startup', () => {
   test('opens on the home screen and lists platforms that have codes', async () => {
     mockSite();
-    await renderRouter(APP_DIR);
+    await renderApp();
 
-    expect(screen).toHavePathname('/');
     expect(screen.getByText('搜尋邀請碼')).toBeTruthy();
     expect(await screen.findByText('Richart')).toBeTruthy();
     expect(screen.getByText('Foodpanda')).toBeTruthy();
@@ -45,7 +63,7 @@ describe('app startup', () => {
 
   test('offers a retry when the platform list cannot load', async () => {
     const { fetchMock } = mockApi(() => ({ status: 500, body: {} }));
-    await renderRouter(APP_DIR);
+    await renderApp();
 
     expect(await screen.findByText('平台資料載入失敗，請稍後再試')).toBeTruthy();
     mockSite();
@@ -58,7 +76,7 @@ describe('app startup', () => {
 describe('home flows', () => {
   test('random match shows a code and opening it records a use', async () => {
     const { calls } = mockSite();
-    await renderRouter(APP_DIR);
+    await renderApp();
     await screen.findByText('Richart');
 
     await fireEvent.press(screen.getByText('隨機獲取邀請碼'));
@@ -72,19 +90,18 @@ describe('home flows', () => {
 
   test('a query naming one platform opens that platform page', async () => {
     mockSite();
-    await renderRouter(APP_DIR);
+    await renderApp();
     await screen.findByText('Richart');
 
     await fireEvent.changeText(screen.getByLabelText('搜尋邀請碼'), 'foodpanda');
     await fireEvent(screen.getByLabelText('搜尋邀請碼'), 'submitEditing');
 
-    await waitFor(() => expect(screen).toHavePathname('/p/foodpanda'));
     expect(await screen.findByText('Foodpanda 邀請碼・推薦碼')).toBeTruthy();
   });
 
   test('category filter narrows the listed platforms', async () => {
     mockSite();
-    await renderRouter(APP_DIR);
+    await renderApp();
     await screen.findByText('Foodpanda');
 
     await fireEvent.press(screen.getByRole('button', { name: '銀行類' }));
@@ -93,10 +110,10 @@ describe('home flows', () => {
   });
 });
 
-describe('platform route /p/[slug]', () => {
-  test('deep link loads the platform and copies a plain code', async () => {
+describe('platform screen', () => {
+  test('loads the platform and copies a plain code', async () => {
     mockSite({ match: foodpandaCode });
-    await renderRouter(APP_DIR, { initialUrl: '/p/foodpanda' });
+    await renderPlatform('foodpanda');
 
     expect(await screen.findByText('Foodpanda 邀請碼・推薦碼')).toBeTruthy();
     expect(screen.getByText(/目前有 3 組可用的Foodpanda邀請碼/)).toBeTruthy();
@@ -105,12 +122,12 @@ describe('platform route /p/[slug]', () => {
     expect(await screen.findByText('PANDA123')).toBeTruthy();
 
     await fireEvent.press(screen.getByText('複製邀請碼'));
-    await waitFor(() => expect(Clipboard.setStringAsync).toHaveBeenCalledWith('PANDA123'));
+    await waitFor(() => expect(Clipboard.setString).toHaveBeenCalledWith('PANDA123'));
   });
 
   test('a platform without codes asks for one instead of offering a match', async () => {
     mockSite();
-    await renderRouter(APP_DIR, { initialUrl: '/p/ubereats' });
+    await renderPlatform('ubereats');
 
     expect(await screen.findByText('我有這個平台的邀請碼，去分享')).toBeTruthy();
     expect(screen.queryByText('取得 Ubereats 邀請碼')).toBeNull();
@@ -118,13 +135,13 @@ describe('platform route /p/[slug]', () => {
 
   test('an unknown slug says so', async () => {
     mockSite();
-    await renderRouter(APP_DIR, { initialUrl: '/p/does-not-exist' });
+    await renderPlatform('does-not-exist');
     expect(await screen.findByText('找不到這個平台')).toBeTruthy();
   });
 
   test('no code left reports it instead of failing silently', async () => {
     mockSite({ match: null });
-    await renderRouter(APP_DIR, { initialUrl: '/p/foodpanda' });
+    await renderPlatform('foodpanda');
 
     await fireEvent.press(await screen.findByText('取得 Foodpanda 邀請碼'));
     expect(await screen.findByText('目前沒有可用的邀請碼了，稍後再來看看')).toBeTruthy();

@@ -93,9 +93,10 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## iOS App
 
-`mobile/` is an Expo / React Native app for the public flows, built on the
-site's public API. It has its own `package.json`; see
-[mobile/README.md](./mobile/README.md) for running, checks and EAS/TestFlight builds.
+`mobile/` is a bare React Native CLI app for the public flows, built on the
+site's public API and installed locally with Xcode. It has its own
+`package.json`; see [mobile/README.md](./mobile/README.md) for the Xcode
+workflow and checks.
 
 ## Environment Variables
 

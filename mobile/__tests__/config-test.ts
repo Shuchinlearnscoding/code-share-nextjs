@@ -1,56 +1,49 @@
-import type { ExpoConfig } from 'expo/config';
-import eas from '../eas.json';
+import fs from 'fs';
+import path from 'path';
 
-import buildConfig from '../app.config';
+const mobileRoot = path.resolve(__dirname, '..');
 
-// app.config reads the environment when called, as Expo does on every build.
-function loadConfig(env: Record<string, string> = {}): ExpoConfig {
-  const saved = { ...process.env };
-  Object.assign(process.env, env);
-  try {
-    return buildConfig({ config: {} } as Parameters<typeof buildConfig>[0]);
-  } finally {
-    process.env = saved;
-  }
+function read(relativePath: string) {
+  return fs.readFileSync(path.join(mobileRoot, relativePath), 'utf8');
 }
 
-describe('app config', () => {
-  test('identifies the iOS app and links the promohorse scheme', () => {
-    const config = loadConfig();
-    expect(config.name).toBe('PromoHorse');
-    expect(config.slug).toBe('promohorse');
-    expect(config.scheme).toBe('promohorse');
-    expect(config.ios?.bundleIdentifier).toBe('com.promohorse.app');
-    expect(config.ios?.config?.usesNonExemptEncryption).toBe(false);
-    expect(config.plugins).toContain('expo-router');
+describe('native iOS project', () => {
+  test('is a bare React Native CLI app with no Expo or EAS packages', () => {
+    const pkg = JSON.parse(read('package.json'));
+    const names = [...Object.keys(pkg.dependencies || {}), ...Object.keys(pkg.devDependencies || {})];
+    expect(pkg.main).toBeUndefined();
+    expect(names.some((name) => name === 'expo' || name.startsWith('expo-') || name.includes('eas'))).toBe(false);
+    expect(pkg.dependencies['react-native']).toBe('0.88.2');
+    expect(fs.existsSync(path.join(mobileRoot, 'app.config.ts'))).toBe(false);
+    expect(fs.existsSync(path.join(mobileRoot, 'eas.json'))).toBe(false);
   });
 
-  test('takes account-specific values from the environment only', () => {
-    expect(loadConfig().extra).toEqual({});
-    const config = loadConfig({
-      IOS_BUNDLE_IDENTIFIER: 'com.example.promohorse',
-      EAS_PROJECT_ID: '00000000-0000-0000-0000-000000000000',
-      EXPO_OWNER: 'example-owner',
-    });
-    expect(config.ios?.bundleIdentifier).toBe('com.example.promohorse');
-    expect(config.owner).toBe('example-owner');
-    expect(config.extra).toEqual({ eas: { projectId: '00000000-0000-0000-0000-000000000000' } });
-  });
-});
+  test('commits the Xcode workspace sources, Podfile, and bundle identifier', () => {
+    expect(fs.existsSync(path.join(mobileRoot, 'ios/Podfile'))).toBe(true);
+    expect(fs.existsSync(path.join(mobileRoot, 'ios/PromoHorse.xcodeproj/project.pbxproj'))).toBe(true);
+    expect(fs.existsSync(path.join(mobileRoot, 'ios/PromoHorse.xcworkspace/contents.xcworkspacedata'))).toBe(true);
 
-describe('eas.json', () => {
-  test('has a simulator build that needs no Apple signing', () => {
-    expect(eas.build.simulator.ios.simulator).toBe(true);
-  });
+    const pbxproj = read('ios/PromoHorse.xcodeproj/project.pbxproj');
+    expect(pbxproj).toMatch(/PRODUCT_BUNDLE_IDENTIFIER = "?com\.promohorse\.app"?/);
+    expect(pbxproj).toContain('Bundle React Native code and images');
+    expect(pbxproj).not.toMatch(/expo/i);
 
-  test('builds production for the store, which is what TestFlight takes', () => {
-    expect(eas.build.production.distribution).toBe('store');
-    expect(eas.build.production.autoIncrement).toBe(true);
-    expect(eas.submit.production).toBeDefined();
+    const info = read('ios/PromoHorse/Info.plist');
+    expect(info).toContain('<string>PromoHorse</string>');
+    expect(info).toContain('<string>promohorse</string>');
+    expect(info).toContain('<key>ITSAppUsesNonExemptEncryption</key>');
+    expect(info).toContain('<false/>');
+    expect(info).not.toMatch(/expo/i);
+
+    const scene = read('ios/PromoHorse/SceneDelegate.swift');
+    expect(scene).toContain('main');
+    expect(scene).toContain('jsbundle');
   });
 
-  test('every build points at the public site and carries no credentials', () => {
-    expect(eas.build.base.env.EXPO_PUBLIC_SITE_URL).toBe('https://www.promohorse.com');
-    expect(JSON.stringify(eas)).not.toMatch(/appleId|ascApiKey|password|token|secret/i);
+  test('points at the public site and carries no credentials', () => {
+    const config = read('src/lib/config.ts');
+    expect(config).toContain('https://www.promohorse.com');
+    expect(read('.env.example')).toContain('PROMOHORSE_SITE_URL=https://www.promohorse.com');
+    expect(read('package.json')).not.toMatch(/appleId|ascApiKey|password|token|secret/i);
   });
 });
