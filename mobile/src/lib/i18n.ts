@@ -19,6 +19,10 @@ const APP_STRINGS = {
   platformSummary: '目前有 {count} 組可用的{platform}邀請碼。按下按鈕即可隨機取得一組，用不了的話可以回報，我們會自動下架。',
   platformSummaryEmpty: '我們還沒有{platform}的邀請碼。如果你手上有，歡迎分享給其他人。',
   platformTitle: '{platform} 邀請碼・推薦碼',
+  // Merchant page copy, as on app/p/[slug] of the website.
+  reportNote: '用不了嗎？直接回報這一組，回報的人夠多會自動下架。',
+  relatedTitle: '{category}的其他平台',
+  relatedCount: '{count} 組',
 };
 
 type Vars = Record<string, string | number | null | undefined>;

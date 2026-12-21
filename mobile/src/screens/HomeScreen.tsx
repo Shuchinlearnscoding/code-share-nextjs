@@ -3,22 +3,36 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { filterPlatformsByCategory, resolveCategorySelection } from '@shared/categoryFilter';
 import { findPlatformForQuery, platformPath } from '@shared/platformSearch';
+import Button from '@/components/Button';
+import Card from '@/components/Card';
+import Chip from '@/components/Chip';
 import InviteCodeCard from '@/components/InviteCodeCard';
+import PlatformTile from '@/components/PlatformTile';
+import Screen from '@/components/Screen';
 import StatusMessage, { type Message } from '@/components/StatusMessage';
-import { colors } from '@/components/theme';
+import TextLink from '@/components/TextLink';
 import { fetchReferralMatch, type InviteCode, type Platform } from '@/lib/api';
 import { applyInviteCode, confirmReportOnWebsite, openOnWebsite } from '@/lib/codeActions';
 import { t } from '@/lib/i18n';
 import { usePlatforms } from '@/lib/platforms';
 import type { RootStackParamList } from '@/navigation/types';
+import { colors, radius, shadows, space, touchTarget, typography } from '@/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
+
+// Two equal columns, as the website's grid on phones; an odd last tile keeps its column width.
+function pairs<T>(items: T[]): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
+  return rows;
+}
 
 /** The website's home page (app/home-client.js) without the paused banner. */
 export default function HomeScreen({ navigation }: Props) {
   const { status, platforms, categoryOptions, reload } = usePlatforms();
   const [searchInput, setSearchInput] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
   const [categoryId, setCategoryId] = useState('');
   const [inviteCode, setInviteCode] = useState<InviteCode | null>(null);
   const [excludeIds, setExcludeIds] = useState<string[]>([]);
@@ -117,74 +131,82 @@ export default function HomeScreen({ navigation }: Props) {
   const listed = activeCategoryId ? categoryPlatforms : popularPlatforms;
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title} accessibilityRole="header">{t('home.searchTitle')}</Text>
-      <Text style={styles.tagline}>{t('header.tagline')}</Text>
-
-      <View>
-        <TextInput
-          style={styles.input}
-          value={searchInput}
-          onChangeText={(value) => {
-            setSearchInput(value);
-            setShowSuggestions(value.length > 0);
-          }}
-          onSubmitEditing={randomSearch}
-          placeholder={t('home.searchPlaceholder')}
-          placeholderTextColor={colors.muted}
-          autoCorrect={false}
-          autoCapitalize="none"
-          returnKeyType="search"
-          accessibilityLabel={t('home.searchTitle')}
-        />
-        {showSuggestions && suggestions.length > 0 ? (
-          <View style={styles.suggestions} testID="search-suggestions">
-            {suggestions.map((platform) => (
-              <Pressable
-                key={platform.id}
-                style={styles.suggestion}
-                onPress={() => {
-                  setShowSuggestions(false);
-                  openPlatform(platform.slug);
-                }}
-                accessibilityRole="link"
-              >
-                <Text style={styles.suggestionName}>{platform.name}</Text>
-                <Text style={styles.suggestionMeta}>
-                  {platform.codeCount > 0 ? platform.categoryName : t('home.platformWanted')}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-      </View>
-
-      <Pressable
-        style={[styles.searchButton, isLoading && styles.disabled]}
-        onPress={randomSearch}
-        disabled={isLoading}
-        accessibilityRole="button"
-      >
-        <Text style={styles.searchButtonText}>
-          {isLoading ? t('home.randomButtonLoading') : t('home.randomButton')}
+    <Screen keyboardShouldPersistTaps="handled">
+      <Card>
+        <Text style={styles.title} accessibilityRole="header">
+          {t('home.searchTitle')}
         </Text>
-      </Pressable>
+
+        <View style={styles.searchBox}>
+          <TextInput
+            style={[styles.input, inputFocused ? styles.inputFocused : null]}
+            value={searchInput}
+            onChangeText={(value) => {
+              setSearchInput(value);
+              setShowSuggestions(value.length > 0);
+            }}
+            onFocus={() => setInputFocused(true)}
+            onBlur={() => setInputFocused(false)}
+            onSubmitEditing={randomSearch}
+            placeholder={t('home.searchPlaceholder')}
+            placeholderTextColor={colors.placeholder}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            accessibilityLabel={t('home.searchTitle')}
+          />
+          {showSuggestions && suggestions.length > 0 ? (
+            <View style={styles.suggestions} testID="search-suggestions">
+              {suggestions.map((platform, index) => (
+                <Pressable
+                  key={platform.id}
+                  style={({ pressed }) => [
+                    styles.suggestion,
+                    index > 0 ? styles.suggestionDivider : null,
+                    pressed ? styles.suggestionPressed : null,
+                  ]}
+                  onPress={() => {
+                    setShowSuggestions(false);
+                    openPlatform(platform.slug);
+                  }}
+                  accessibilityRole="link"
+                >
+                  <Text style={styles.suggestionName} numberOfLines={1}>
+                    {platform.name}
+                  </Text>
+                  <Text style={styles.suggestionMeta}>
+                    {platform.codeCount > 0 ? platform.categoryName : t('home.platformWanted')}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </View>
+
+        <Button
+          title={isLoading ? t('home.randomButtonLoading') : t('home.randomButton')}
+          onPress={randomSearch}
+          disabled={isLoading}
+          size="lg"
+        />
+      </Card>
 
       {inviteCode ? null : <StatusMessage message={message} />}
 
       {inviteCode || noMoreCodes ? (
-        <View style={styles.result}>
+        <Card testID="result-card">
           {inviteCode ? (
             <InviteCodeCard
               inviteCode={inviteCode}
-              showHeading
+              variant="home"
               busy={isLoading}
               onUse={useCode}
               onNext={nextCode}
               onReport={reportCode}
             />
           ) : (
-            <Text style={styles.empty}>
+            <Text style={styles.noCodes}>
               {noOtherCode && missPlatformName
                 ? t('home.noOtherCodes', { platform: missPlatformName })
                 : missPlatformName
@@ -193,143 +215,117 @@ export default function HomeScreen({ navigation }: Props) {
             </Text>
           )}
           {inviteCode ? <StatusMessage message={message} /> : null}
-        </View>
+        </Card>
       ) : null}
 
-      {categoryOptions.length > 0 && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chips}
-          accessibilityLabel={t('home.categoryFilterLabel')}
-        >
-          {[{ id: '', name: t('home.categoryAll') }, ...categoryOptions].map((option) => {
-            const active = activeCategoryId === option.id;
-            return (
-              <Pressable
+      <Card>
+        {categoryOptions.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.chipsScroller}
+            contentContainerStyle={styles.chips}
+            accessibilityLabel={t('home.categoryFilterLabel')}
+          >
+            {[{ id: '', name: t('home.categoryAll') }, ...categoryOptions].map((option) => (
+              <Chip
                 key={option.id || 'all'}
-                style={[styles.chip, active && styles.chipActive]}
+                label={option.name}
+                selected={activeCategoryId === option.id}
                 onPress={() => {
                   setCategoryId(option.id);
                   setShowSuggestions(false);
                 }}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{option.name}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      )}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
 
-      <Text style={styles.sectionTitle}>
-        {activeCategoryId
-          ? categoryOptions.find((option) => option.id === activeCategoryId)?.name
-          : t('home.platformsTitle')}
-      </Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          {activeCategoryId
+            ? categoryOptions.find((option) => option.id === activeCategoryId)?.name
+            : t('home.platformsTitle')}
+        </Text>
 
-      {status === 'loading' && <ActivityIndicator color={colors.navy} accessibilityLabel={t('app.loading')} />}
-      {status === 'error' && (
-        <View style={styles.errorBox}>
-          <Text style={styles.empty}>{t('home.messages.platformLoadError')}</Text>
-          <Pressable style={styles.retry} onPress={reload} accessibilityRole="button">
-            <Text style={styles.retryText}>{t('app.retry')}</Text>
-          </Pressable>
-        </View>
-      )}
-      {status === 'ready' && activeCategoryId !== '' && categoryPlatforms.length === 0 && (
-        <Text style={styles.empty}>{t('home.categoryNoMatches')}</Text>
-      )}
+        {status === 'loading' ? (
+          <ActivityIndicator color={colors.primaryDark} accessibilityLabel={t('app.loading')} />
+        ) : null}
+        {status === 'error' ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.muted}>{t('home.messages.platformLoadError')}</Text>
+            <Button title={t('app.retry')} onPress={reload} variant="brand" />
+          </View>
+        ) : null}
+        {status === 'ready' && activeCategoryId !== '' && categoryPlatforms.length === 0 ? (
+          <Text style={styles.muted}>{t('home.categoryNoMatches')}</Text>
+        ) : null}
 
-      <View style={styles.grid}>
-        {listed.map((platform) => (
-          <Pressable
-            key={platform.id}
-            style={styles.tile}
-            onPress={() => openPlatform(platform.slug)}
-            accessibilityRole="link"
-          >
-            <Text style={styles.tileName} numberOfLines={2}>{platform.name}</Text>
-            <Text style={styles.tileMeta}>
-              {platform.codeCount > 0 ? platform.categoryName : t('home.platformWanted')}
-            </Text>
-          </Pressable>
-        ))}
+        {listed.length > 0 ? (
+          <View style={styles.grid}>
+            {pairs(listed).map((row) => (
+              <View key={row[0].id} style={styles.gridRow}>
+                {row.map((platform) => (
+                  <View key={platform.id} style={styles.gridCell}>
+                    <PlatformTile platform={platform} onPress={() => openPlatform(platform.slug)} />
+                  </View>
+                ))}
+                {row.length === 1 ? <View style={styles.gridCell} /> : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </Card>
+
+      <View style={styles.footer}>
+        <TextLink title={t('header.nav.manageCode')} onPress={() => openOnWebsite('/manageCode')} />
       </View>
-
-      <Pressable onPress={() => openOnWebsite('/manageCode')} accessibilityRole="link">
-        <Text style={styles.link}>{t('header.nav.manageCode')}</Text>
-      </Pressable>
-    </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 20, gap: 16, paddingBottom: 48 },
-  title: { fontSize: 26, fontWeight: '800', color: colors.navy, textAlign: 'center' },
-  tagline: { fontSize: 14, color: colors.muted, textAlign: 'center' },
+  title: { ...typography.title, color: colors.heading, textAlign: 'center' },
+  searchBox: { gap: space.xs },
   input: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    minHeight: 52,
+    backgroundColor: colors.inputSurface,
+    borderWidth: 2,
+    borderColor: colors.inputBorder,
+    borderRadius: radius.pill,
+    paddingHorizontal: space.xl,
+    paddingVertical: space.md,
     fontSize: 16,
     color: colors.text,
   },
+  inputFocused: { borderColor: colors.primary, backgroundColor: colors.surface },
   suggestions: {
-    marginTop: 6,
     backgroundColor: colors.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: 15,
     overflow: 'hidden',
+    ...shadows.popover,
   },
   suggestion: {
+    minHeight: touchTarget,
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+    gap: space.md,
+    paddingHorizontal: space.xl,
+    paddingVertical: space.md,
   },
-  suggestionName: { fontSize: 15, color: colors.text },
-  suggestionMeta: { fontSize: 13, color: colors.muted },
-  searchButton: { backgroundColor: colors.amber, borderRadius: 12, paddingVertical: 15, alignItems: 'center' },
-  searchButtonText: { color: colors.navy, fontSize: 17, fontWeight: '800' },
-  disabled: { opacity: 0.6 },
-  result: { gap: 8 },
-  empty: { fontSize: 15, color: colors.muted, textAlign: 'center' },
-  chips: { gap: 8, paddingVertical: 4 },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  chipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  chipText: { color: colors.text, fontSize: 14 },
-  chipTextActive: { color: '#FFFFFF', fontWeight: '700' },
-  sectionTitle: { fontSize: 18, fontWeight: '700', color: colors.navy },
-  errorBox: { alignItems: 'center', gap: 10 },
-  retry: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.navy },
-  retryText: { color: '#FFFFFF', fontWeight: '700' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  tile: {
-    width: '48%',
-    flexGrow: 1,
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 14,
-    gap: 4,
-  },
-  tileName: { fontSize: 15, fontWeight: '700', color: colors.text },
-  tileMeta: { fontSize: 12, color: colors.muted },
-  link: { color: colors.navy, textAlign: 'center', textDecorationLine: 'underline', fontSize: 14, marginTop: 8 },
+  suggestionDivider: { borderTopWidth: 1, borderTopColor: colors.divider },
+  suggestionPressed: { backgroundColor: colors.primaryPale },
+  suggestionName: { flexShrink: 1, fontSize: 15, color: colors.heading },
+  suggestionMeta: { ...typography.caption, color: colors.meta },
+  noCodes: { fontSize: 17, lineHeight: 26, color: colors.empty, textAlign: 'center', paddingVertical: space.sm },
+  // Chips scroll edge to edge inside the card instead of wrapping onto three rows.
+  chipsScroller: { marginHorizontal: -space.xl },
+  chips: { gap: 10, paddingHorizontal: space.xl, paddingVertical: space.xxs },
+  sectionTitle: { ...typography.section, color: colors.heading, textAlign: 'center' },
+  errorBox: { alignItems: 'center', gap: space.md },
+  muted: { fontSize: 15, lineHeight: 22, color: colors.meta, textAlign: 'center' },
+  grid: { gap: space.md },
+  gridRow: { flexDirection: 'row', gap: space.md },
+  gridCell: { flex: 1 },
+  footer: { alignItems: 'center', paddingVertical: space.xs },
 });

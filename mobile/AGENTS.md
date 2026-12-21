@@ -29,4 +29,7 @@ API client, and components outside the screens.
   `PromoHorse.xcworkspace`. Do not commit `Pods/`, `build/`, or signing secrets.
 - Keep website behaviour unchanged. The app may call only the public
   `/api/referrals/*` routes.
+- Match the website's look. Take colours, type, spacing, radii and shadows
+  from `src/theme.ts` only (see `DESIGN.md`); no ad-hoc hex values in screens
+  or components.
 - Run lint and typecheck before declaring any task done.

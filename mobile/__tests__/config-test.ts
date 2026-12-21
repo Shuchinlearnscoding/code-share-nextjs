@@ -40,6 +40,16 @@ describe('native iOS project', () => {
     expect(scene).toContain('jsbundle');
   });
 
+  test('targets iPhone only, in portrait', () => {
+    const pbxproj = read('ios/PromoHorse.xcodeproj/project.pbxproj');
+    expect(pbxproj).toMatch(/TARGETED_DEVICE_FAMILY = "?1"?;/);
+    expect(pbxproj).not.toMatch(/TARGETED_DEVICE_FAMILY = "?1,2"?;/);
+
+    const info = read('ios/PromoHorse/Info.plist');
+    expect(info).not.toContain('UISupportedInterfaceOrientations~ipad');
+    expect(info).toContain('<string>UIInterfaceOrientationPortrait</string>');
+  });
+
   test('points at the public site and carries no credentials', () => {
     const config = read('src/lib/config.ts');
     expect(config).toContain('https://www.promohorse.com');

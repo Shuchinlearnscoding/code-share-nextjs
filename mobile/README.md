@@ -18,6 +18,12 @@ Not in the app yet, so they open the website in Safari: sign-in, reporting a
 code (reports require a signed-in account), sharing or managing your own codes,
 and brand overview pages (no public API).
 
+## Design
+
+The app uses the website's look: colours, type, pill buttons, cards, chips,
+tiles and logo. Tokens live in `src/theme.ts`; `DESIGN.md` summarises them
+and maps each component to its website counterpart.
+
 ## Run locally with Xcode
 
 ```sh

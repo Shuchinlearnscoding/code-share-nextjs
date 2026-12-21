@@ -1,15 +1,20 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { platformPath } from '@shared/platformSearch';
+import Button from '@/components/Button';
+import Card from '@/components/Card';
+import EmptyState from '@/components/EmptyState';
 import InviteCodeCard from '@/components/InviteCodeCard';
+import Screen from '@/components/Screen';
 import StatusMessage, { type Message } from '@/components/StatusMessage';
-import { colors } from '@/components/theme';
+import TextLink from '@/components/TextLink';
 import { fetchReferralMatch, type InviteCode } from '@/lib/api';
 import { applyInviteCode, confirmReportOnWebsite, openOnWebsite } from '@/lib/codeActions';
 import { t } from '@/lib/i18n';
 import { usePlatforms } from '@/lib/platforms';
 import type { RootStackParamList } from '@/navigation/types';
+import { colors, radius, space, typography } from '@/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Platform'>;
 
@@ -36,30 +41,26 @@ export default function PlatformScreen({ navigation, route }: Props) {
   }, [message]);
 
   if (status !== 'ready') {
-    return (
-      <View style={styles.center}>
-        {status === 'loading' ? (
-          <ActivityIndicator color={colors.navy} accessibilityLabel={t('app.loading')} />
-        ) : (
-          <>
-            <Text style={styles.muted}>{t('home.messages.platformLoadError')}</Text>
-            <Pressable style={styles.button} onPress={reload} accessibilityRole="button">
-              <Text style={styles.buttonText}>{t('app.retry')}</Text>
-            </Pressable>
-          </>
-        )}
-      </View>
+    return status === 'loading' ? (
+      <Screen centered>
+        <ActivityIndicator color={colors.primaryDark} accessibilityLabel={t('app.loading')} />
+      </Screen>
+    ) : (
+      <Screen centered>
+        <EmptyState title={t('home.messages.platformLoadError')}>
+          <Button title={t('app.retry')} onPress={reload} variant="brand" />
+        </EmptyState>
+      </Screen>
     );
   }
 
   if (!platform) {
     return (
-      <View style={styles.center}>
-        <Text style={styles.muted}>{t('app.platformNotFound')}</Text>
-        <Pressable onPress={() => navigation.navigate('Home')} accessibilityRole="link">
-          <Text style={styles.link}>{t('app.backHome')}</Text>
-        </Pressable>
-      </View>
+      <Screen centered>
+        <EmptyState title={t('app.platformNotFound')} text={t('notFound.text')}>
+          <Button title={t('app.backHome')} onPress={() => navigation.navigate('Home')} variant="brand" role="link" />
+        </EmptyState>
+      </Screen>
     );
   }
 
@@ -90,70 +91,126 @@ export default function PlatformScreen({ navigation, route }: Props) {
     }
   };
 
+  // Same list as the website's "{category}的其他平台": same category, has codes, up to six.
+  const related = platforms
+    .filter((p) => p.id !== platform.id && p.categoryName === platform.categoryName && p.codeCount > 0)
+    .slice(0, 6);
+
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.breadcrumb}>{platform.categoryName}</Text>
-      <Text style={styles.title} accessibilityRole="header">
-        {t('app.platformTitle', { platform: platform.name })}
-      </Text>
-      <Text style={styles.summary}>
-        {platform.codeCount > 0
-          ? t('app.platformSummary', { count: platform.codeCount, platform: platform.name })
-          : t('app.platformSummaryEmpty', { platform: platform.name })}
-      </Text>
-      {platform.activityDescription ? <Text style={styles.activity}>{platform.activityDescription}</Text> : null}
-
-      {platform.codeCount === 0 ? (
-        <Pressable style={styles.button} onPress={() => openOnWebsite('/manageCode')} accessibilityRole="link">
-          <Text style={styles.buttonText}>{t('app.shareOnWebsite')}</Text>
-        </Pressable>
-      ) : inviteCode ? (
-        <InviteCodeCard
-          inviteCode={inviteCode}
-          busy={isLoading}
-          onUse={useCode}
-          onNext={getCode}
-          onReport={() => confirmReportOnWebsite(platformPath(platform.slug))}
-        />
-      ) : excludeIds.length === 0 ? (
-        <Pressable
-          style={[styles.button, isLoading && styles.disabled]}
-          onPress={getCode}
-          disabled={isLoading}
-          accessibilityRole="button"
-        >
-          <Text style={styles.buttonText}>
-            {isLoading ? t('app.getCodeLoading') : t('app.getCode', { platform: platform.name })}
+    <Screen>
+      <Card variant="page">
+        <View style={styles.breadcrumb}>
+          <TextLink title={t('header.nav.home')} onPress={() => navigation.navigate('Home')} style={styles.crumbLink} />
+          <Text style={styles.crumb} accessibilityElementsHidden>
+            /
           </Text>
-        </Pressable>
-      ) : null}
+          <Text style={styles.crumb}>{platform.categoryName}</Text>
+        </View>
 
-      <StatusMessage message={message} />
+        <Text style={styles.title} accessibilityRole="header">
+          {t('app.platformTitle', { platform: platform.name })}
+        </Text>
+        <Text style={styles.summary}>
+          {platform.codeCount > 0
+            ? t('app.platformSummary', { count: platform.codeCount, platform: platform.name })
+            : t('app.platformSummaryEmpty', { platform: platform.name })}
+        </Text>
+        {platform.activityDescription ? <Text style={styles.activity}>{platform.activityDescription}</Text> : null}
 
-      <Pressable onPress={() => openOnWebsite(platformPath(platform.slug))} accessibilityRole="link">
-        <Text style={styles.link}>{t('app.openWebsite')}</Text>
-      </Pressable>
-    </ScrollView>
+        {platform.codeCount === 0 ? (
+          <Button
+            title={t('app.shareOnWebsite')}
+            onPress={() => openOnWebsite('/manageCode')}
+            variant="brand"
+            role="link"
+            style={styles.cta}
+          />
+        ) : inviteCode ? (
+          <InviteCodeCard
+            inviteCode={inviteCode}
+            variant="platform"
+            busy={isLoading}
+            onUse={useCode}
+            onNext={getCode}
+            onReport={() => confirmReportOnWebsite(platformPath(platform.slug))}
+          />
+        ) : excludeIds.length === 0 ? (
+          <Button
+            title={isLoading ? t('app.getCodeLoading') : t('app.getCode', { platform: platform.name })}
+            onPress={getCode}
+            disabled={isLoading}
+            variant="brand"
+            style={styles.cta}
+          />
+        ) : null}
+
+        <StatusMessage message={message} />
+
+        {related.length > 0 ? (
+          <View style={styles.related}>
+            <Text style={styles.relatedTitle} accessibilityRole="header">
+              {t('app.relatedTitle', { category: platform.categoryName })}
+            </Text>
+            {related.map((p) => (
+              <Pressable
+                key={p.id}
+                onPress={() => navigation.push('Platform', { slug: p.slug })}
+                accessibilityRole="link"
+                style={({ pressed }) => [styles.relatedRow, pressed ? styles.relatedPressed : null]}
+              >
+                <Text style={styles.relatedName} numberOfLines={1}>
+                  {p.name}
+                </Text>
+                <Text style={styles.relatedCount}>{t('app.relatedCount', { count: p.codeCount })}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+      </Card>
+
+      <View style={styles.footer}>
+        <TextLink title={t('app.openWebsite')} onPress={() => openOnWebsite(platformPath(platform.slug))} />
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 20, gap: 14, paddingBottom: 48 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24 },
-  breadcrumb: { fontSize: 13, color: colors.muted },
-  title: { fontSize: 24, fontWeight: '800', color: colors.navy },
-  summary: { fontSize: 15, color: colors.text, lineHeight: 22 },
+  breadcrumb: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginBottom: -space.xs },
+  crumbLink: { ...typography.small, fontWeight: '500', color: colors.primaryDark },
+  crumb: { ...typography.small, color: colors.subtle },
+  title: { ...typography.pageTitle, color: colors.text },
+  summary: { ...typography.bodyLoose, color: colors.body },
   activity: {
-    fontSize: 14,
-    color: colors.text,
-    backgroundColor: colors.notice,
-    padding: 12,
-    borderRadius: 10,
-    lineHeight: 20,
+    ...typography.body,
+    color: colors.body,
+    backgroundColor: colors.activitySurface,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.primaryDark,
+    borderTopRightRadius: radius.md,
+    borderBottomRightRadius: radius.md,
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
+    overflow: 'hidden',
   },
-  muted: { fontSize: 15, color: colors.muted, textAlign: 'center' },
-  button: { backgroundColor: colors.navy, borderRadius: 12, paddingVertical: 15, paddingHorizontal: 18, alignItems: 'center' },
-  buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-  disabled: { opacity: 0.6 },
-  link: { color: colors.navy, textAlign: 'center', textDecorationLine: 'underline', fontSize: 14 },
+  // The site's merchant button sits at its natural width, not full-bleed.
+  cta: { alignSelf: 'flex-start' },
+  related: {
+    borderTopWidth: 1,
+    borderTopColor: colors.sectionDivider,
+    paddingTop: space.lg,
+    marginTop: space.xs,
+  },
+  relatedTitle: { ...typography.subsection, color: colors.text, marginBottom: space.xs },
+  relatedRow: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.md,
+  },
+  relatedPressed: { opacity: 0.6 },
+  relatedName: { flexShrink: 1, fontSize: 14, color: colors.primaryDark },
+  relatedCount: { ...typography.small, color: colors.faint },
+  footer: { alignItems: 'center', paddingVertical: space.xs },
 });

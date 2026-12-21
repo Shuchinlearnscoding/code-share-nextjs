@@ -2,14 +2,18 @@ import { NavigationContainer, type LinkingOptions } from '@react-navigation/nati
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
-import { colors } from '@/components/theme';
+import Logo from '@/components/Logo';
 import { PlatformsProvider } from '@/lib/platforms';
 import type { RootStackParamList } from '@/navigation/types';
 import HomeScreen from '@/screens/HomeScreen';
 import NotFoundScreen from '@/screens/NotFoundScreen';
 import PlatformScreen from '@/screens/PlatformScreen';
+import { colors } from '@/theme';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+
+// Every screen shows the PromoHorse logo, like the website's header.
+const headerLogo = () => <Logo />;
 
 const fallbackSafeAreaMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -31,18 +35,25 @@ export default function App() {
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics ?? fallbackSafeAreaMetrics}>
       <PlatformsProvider>
-        <StatusBar barStyle="light-content" />
+        <StatusBar barStyle="dark-content" />
         <NavigationContainer linking={linking}>
           <Stack.Navigator
             screenOptions={{
-              headerStyle: { backgroundColor: colors.navy },
-              headerTintColor: '#FFFFFF',
-              headerTitleStyle: { fontWeight: '700' },
-              contentStyle: { backgroundColor: colors.background },
+              // The website's header: white bar, teal controls, hairline border.
+              headerStyle: { backgroundColor: colors.surface },
+              headerTintColor: colors.primaryDark,
+              headerTitleStyle: { fontWeight: '600', color: colors.text },
+              headerShadowVisible: true,
+              contentStyle: { backgroundColor: colors.pageTop },
               headerBackButtonDisplayMode: 'minimal',
+              headerTitle: headerLogo,
             }}
           >
-            <Stack.Screen name="Home" component={HomeScreen} options={{ title: 'PromoHorse' }} />
+            <Stack.Screen
+              name="Home"
+              component={HomeScreen}
+              options={{ title: 'PromoHorse' }}
+            />
             <Stack.Screen name="Platform" component={PlatformScreen} options={{ title: '' }} />
             <Stack.Screen name="NotFound" component={NotFoundScreen} options={{ title: '' }} />
           </Stack.Navigator>

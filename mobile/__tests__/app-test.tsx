@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import App from '../App';
 import { PlatformsProvider } from '@/lib/platforms';
 import type { RootStackParamList } from '@/navigation/types';
+import NotFoundScreen from '@/screens/NotFoundScreen';
 import PlatformScreen from '@/screens/PlatformScreen';
 import { foodpandaCode, mockApi, platformsResponse, richartCode } from './fixtures';
 
@@ -145,5 +146,37 @@ describe('platform screen', () => {
 
     await fireEvent.press(await screen.findByText('取得 Foodpanda 邀請碼'));
     expect(await screen.findByText('目前沒有可用的邀請碼了，稍後再來看看')).toBeTruthy();
+  });
+});
+
+describe('website look', () => {
+  test('a platform page lists other platforms in its category that have codes', async () => {
+    const mos = { ...platformsResponse.platforms[1], id: 'p-mos', name: 'MOS', slug: 'mos', codeCount: 2 };
+    mockApi((url) =>
+      url.pathname === '/api/referrals/platforms'
+        ? { body: { ...platformsResponse, platforms: [...platformsResponse.platforms, mos] } }
+        : undefined,
+    );
+    await renderPlatform('foodpanda');
+
+    expect(await screen.findByText('餐飲類的其他平台')).toBeTruthy();
+    expect(screen.getByText('MOS')).toBeTruthy();
+    expect(screen.getByText('2 組')).toBeTruthy();
+    // Same rule as the website: platforms without codes are not suggested.
+    expect(screen.queryByText('Ubereats')).toBeNull();
+  });
+
+  test('unknown routes show the branded 404 with a way home', async () => {
+    await render(
+      <NavigationContainer>
+        <Stack.Navigator>
+          <Stack.Screen name="NotFound" component={NotFoundScreen} />
+        </Stack.Navigator>
+      </NavigationContainer>,
+    );
+
+    expect(await screen.findByText('404')).toBeTruthy();
+    expect(screen.getByText('找不到這個頁面')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '回首頁' })).toBeTruthy();
   });
 });
