@@ -78,13 +78,16 @@ website. Structure and interaction follow iOS:
   | Tab | Label | SF Symbol | Shown |
   | --- | --- | --- | --- |
   | `ReferralsTab` | 邀請碼 | `ticket` | always |
-  | `DiscountsTab` | 折扣碼 | `tag` | `FEATURES.discountCodes` |
-  | `CardsTab` | 信用卡優惠 | `creditcard` | `FEATURES.cardOffers` |
+  | `DiscountsTab` | 折扣碼 | `tag` | `FEATURES.discountCodes` (on) |
+  | `CardsTab` | 信用卡優惠 | `creditcard` | `FEATURES.cardOffers` (on) |
   | `MemberTab` | 會員 | `person.crop.circle` | always |
 
-  Flags live in `src/config/features.ts` and stay off until a product line has
-  real data, so the app never shows an empty tab. Merchant discount codes are
-  a separate product line from member referral codes: own tab, stack, screens.
+  Flags live in `src/config/features.ts`. By owner decision both are on, so
+  all four tabs show; 折扣碼 and 信用卡優惠 are intentional empty placeholders
+  until their data exists (DAI-163, DAI-165, DAI-166, DAI-202; DAI-206).
+  Empty tabs are an App Store Review risk: fill them, or switch the flags off,
+  before a public release. Merchant discount codes are a separate product
+  line from member referral codes: own tab, stack, screens.
 - Native stack (react-native-screens): system navigation bar, edge swipe
   back, long-press back menu. The 邀請碼 home shows the logo; tab roots such as
   會員專區 use large titles; detail screens show the platform name. Header

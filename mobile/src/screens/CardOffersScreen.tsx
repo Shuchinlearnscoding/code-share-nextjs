@@ -5,8 +5,9 @@ import { t } from '@/lib/i18n';
 import { colors } from '@/theme';
 
 /**
- * 信用卡優惠 tab root. Hidden until FEATURES.cardOffers is on; replace this
- * screen with the real list when the data exists.
+ * 信用卡優惠 tab root. An intentional empty placeholder until the data exists
+ * (DAI-206); hide it with FEATURES.cardOffers. Replace this screen with the
+ * real list.
  */
 export default function CardOffersScreen() {
   return (

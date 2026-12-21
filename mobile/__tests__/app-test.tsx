@@ -289,24 +289,34 @@ function tabTitles(): string[] {
 }
 
 describe('tab bar', () => {
-  test('by default shows only tabs with content: 邀請碼 and 會員', async () => {
+  test('by default shows all four tabs: 邀請碼, 折扣碼, 信用卡優惠, 會員', async () => {
     mockSite();
     await renderApp();
     await screen.findByText('Richart');
 
-    expect(tabTitles()).toEqual(['邀請碼', '會員']);
-    expect(FEATURES).toEqual({ discountCodes: false, cardOffers: false });
+    expect(FEATURES).toEqual({ discountCodes: true, cardOffers: true });
+    expect(tabTitles()).toEqual(['邀請碼', '折扣碼', '信用卡優惠', '會員']);
   });
 
-  test('flags add 折扣碼 and 信用卡優惠 as their own tabs, in order', async () => {
-    mockSite();
-    await render(<App features={{ discountCodes: true, cardOffers: true }} />);
+  test('折扣碼 and 信用卡優惠 are empty placeholders, separate from referral codes', async () => {
+    const { calls } = mockSite();
+    await renderApp();
     await screen.findByText('Richart');
 
-    expect(tabTitles()).toEqual(['邀請碼', '折扣碼', '信用卡優惠', '會員']);
-    // Discount codes are their own product line, not mixed into referral codes.
-    // The tab is mounted but not selected, so its content is hidden from accessibility.
+    // The tabs are mounted but not selected, so their content is hidden from accessibility.
     expect(await screen.findByText('商家折扣碼', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText('這裡會列出商家提供的折扣碼，和會員分享的邀請碼分開。', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText('這裡會整理各家信用卡的優惠活動。', { includeHiddenElements: true })).toBeTruthy();
+    // No data behind them yet: the app only loads the referral platform list.
+    expect(new Set(calls.map((c) => c.url.pathname))).toEqual(new Set(['/api/referrals/platforms']));
+  });
+
+  test('switching the flags off hides those tabs', async () => {
+    mockSite();
+    await render(<App features={{ discountCodes: false, cardOffers: false }} />);
+    await screen.findByText('Richart');
+
+    expect(tabTitles()).toEqual(['邀請碼', '會員']);
   });
 
   test('each flag works on its own', () => {
@@ -317,13 +327,8 @@ describe('tab bar', () => {
   test('deep links reach only the tabs that are on', () => {
     const tabsConfig = (features: typeof FEATURES) =>
       (linkingFor(features).config?.screens.Tabs as { screens: Record<string, unknown> }).screens;
-    expect(Object.keys(tabsConfig(FEATURES))).toEqual(['ReferralsTab', 'MemberTab']);
-    expect(Object.keys(tabsConfig({ discountCodes: true, cardOffers: true }))).toEqual([
-      'ReferralsTab',
-      'DiscountsTab',
-      'CardsTab',
-      'MemberTab',
-    ]);
+    expect(Object.keys(tabsConfig(FEATURES))).toEqual(['ReferralsTab', 'DiscountsTab', 'CardsTab', 'MemberTab']);
+    expect(Object.keys(tabsConfig({ discountCodes: false, cardOffers: false }))).toEqual(['ReferralsTab', 'MemberTab']);
   });
 
   test('the 會員 tab holds sharing, account and about links to the website', async () => {

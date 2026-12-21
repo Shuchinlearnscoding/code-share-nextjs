@@ -16,9 +16,11 @@ so behaviour stays in step with the site.
 | Use a code: open the referral link or copy the code | same | `POST /api/referrals/events` (anonymous, best effort, as on the site) |
 | 會員 tab: share/manage my codes, sign in, profile, about (open the website) | header 會員專區, `/aboutUs` | none |
 
-The bottom tab bar shows 邀請碼 and 會員. 折扣碼 (merchant discount codes) and
-信用卡優惠 (credit card offers) have tabs behind flags in
-`src/config/features.ts`; switch one on only when its data exists.
+The bottom tab bar shows 邀請碼, 折扣碼, 信用卡優惠 and 會員. 折扣碼 (merchant
+discount codes) and 信用卡優惠 (credit card offers) are empty placeholders for
+now (owner decision; data work in DAI-163, DAI-165, DAI-166, DAI-202 and
+DAI-206). Their flags are in `src/config/features.ts`; empty tabs are an App
+Store Review risk, so fill them or switch them off before a public release.
 
 Not in the app yet, so they open the website in Safari: sign-in, reporting a
 code (reports require a signed-in account), sharing or managing your own codes,
