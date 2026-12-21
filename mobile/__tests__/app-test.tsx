@@ -6,6 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import App from '../App';
 import { FEATURES } from '@/config/features';
+import { shareInviteCode } from '@/lib/codeActions';
 import { linkingFor } from '@/navigation/AppNavigator';
 import { tabsFor } from '@/navigation/tabs';
 import { PlatformsProvider } from '@/lib/platforms';
@@ -180,7 +181,25 @@ describe('platform screen', () => {
     await screen.findByText('PANDA123');
     await fireEvent.press(screen.getByText('分享'));
 
-    expect(share).toHaveBeenCalledWith({ message: 'Foodpanda 邀請碼：PANDA123' });
+    const page = 'https://www.promohorse.com/p/foodpanda';
+    expect(share).toHaveBeenCalledWith({ message: `Foodpanda 邀請碼：PANDA123 ‧ 更多邀請碼：${page}`, url: page });
+  });
+
+  test('a shared link uses the platform page, encoded like the website, or the home page', async () => {
+    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'dismissedAction', activityType: undefined });
+
+    await shareInviteCode({ ...richartCode, platformName: '悠遊付' }, '悠遊付');
+    const page = 'https://www.promohorse.com/p/%E6%82%A0%E9%81%8A%E4%BB%98';
+    expect(share).toHaveBeenLastCalledWith({
+      message: `悠遊付 推薦連結：${richartCode.referralUrl} ‧ 更多邀請碼：${page}`,
+      url: page,
+    });
+
+    await shareInviteCode(foodpandaCode, null);
+    expect(share).toHaveBeenLastCalledWith({
+      message: 'Foodpanda 邀請碼：PANDA123 ‧ 更多邀請碼：https://www.promohorse.com/',
+      url: 'https://www.promohorse.com/',
+    });
   });
 
   test('try another never asks for a code already shown', async () => {

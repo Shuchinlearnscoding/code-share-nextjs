@@ -88,9 +88,11 @@ export default function CodeScreen({ navigation, route }: Props) {
     show(t(key));
   };
 
+  const slugFor = (code: InviteCode) => platforms.find((p) => p.id === code.platformId)?.slug ?? null;
+
   const report = () => {
     if (!inviteCode) return;
-    const slug = platforms.find((p) => p.id === inviteCode.platformId)?.slug;
+    const slug = slugFor(inviteCode);
     confirmReportOnWebsite(slug ? platformPath(slug) : '/');
   };
 
@@ -168,7 +170,7 @@ export default function CodeScreen({ navigation, route }: Props) {
             <View style={styles.row}>
               <Button
                 title={t('app.share')}
-                onPress={() => shareInviteCode(inviteCode).catch(() => {})}
+                onPress={() => shareInviteCode(inviteCode, slugFor(inviteCode)).catch(() => {})}
                 variant="brandOutline"
                 style={styles.half}
               />

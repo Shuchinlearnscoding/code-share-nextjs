@@ -44,6 +44,7 @@ const APP_STRINGS = {
   share: '分享',
   shareCodeLabel: '邀請碼',
   shareLinkLabel: '推薦連結',
+  shareMore: '更多邀請碼',
   reportCode: '回報無法使用',
   close: '完成',
   closeSheet: '關閉',

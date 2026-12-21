@@ -1,5 +1,6 @@
 import { Alert, Linking, Share } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
+import { platformPath } from '@shared/platformSearch';
 import { sendReferralEvent, type InviteCode } from './api';
 import { siteUrl } from './config';
 import { t } from './i18n';
@@ -35,12 +36,19 @@ export function copyInviteValue(inviteCode: InviteCode): string | null {
   return inviteCode.code ? 'home.messages.codeCopied' : 'app.linkCopied';
 }
 
-/** The iOS share sheet with the code or link, so it can go to LINE, Messages, Notes… */
-export function shareInviteCode(inviteCode: InviteCode) {
+/**
+ * The iOS share sheet with the code or link and the platform's public page on
+ * the website (app/p/[slug], same slug and path helper as the site), or the
+ * home page when the platform has no page. The page URL is also passed as the
+ * share item's URL so LINE and Messages show a link preview.
+ */
+export function shareInviteCode(inviteCode: InviteCode, platformSlug?: string | null) {
   const value = inviteCode.code || inviteCode.referralUrl;
   if (!value) return Promise.resolve();
   const label = inviteCode.code ? t('app.shareCodeLabel') : t('app.shareLinkLabel');
-  return Share.share({ message: `${inviteCode.platformName} ${label}：${value}` }).then(() => undefined);
+  const url = siteUrl(platformSlug ? platformPath(platformSlug) : '/');
+  const message = `${inviteCode.platformName} ${label}：${value} ‧ ${t('app.shareMore')}：${url}`;
+  return Share.share({ message, url }).then(() => undefined);
 }
 
 export function openOnWebsite(path: string) {
@@ -52,9 +60,9 @@ export function openOnWebsite(path: string) {
  * the website session), which the app does not have yet, so reporting is
  * handed to the website's merchant page.
  */
-export function confirmReportOnWebsite(platformPath: string) {
+export function confirmReportOnWebsite(pagePath: string) {
   Alert.alert(t('home.report.loginTitle'), t('home.report.loginDesc'), [
     { text: t('home.report.cancel'), style: 'cancel' },
-    { text: t('app.reportOnWebsite'), onPress: () => openOnWebsite(platformPath) },
+    { text: t('app.reportOnWebsite'), onPress: () => openOnWebsite(pagePath) },
   ]);
 }
