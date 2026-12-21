@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { platformPath } from '@shared/platformSearch';
 import Button from '@/components/Button';
 import EmptyState from '@/components/EmptyState';
@@ -13,10 +12,10 @@ import { applyInviteCode, confirmReportOnWebsite, copyInviteValue, shareInviteCo
 import { haptics } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
 import { usePlatforms } from '@/lib/platforms';
-import type { RootStackParamList } from '@/navigation/types';
+import type { RootScreenProps } from '@/navigation/types';
 import { buttonHeight, colors, fonts, radius, space, typography } from '@/theme';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'Code'>;
+type Props = RootScreenProps<'Code'>;
 
 /**
  * One matched member referral code, in a native sheet over the screen that

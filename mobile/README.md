@@ -14,6 +14,11 @@ so behaviour stays in step with the site.
 | Platform page: offer, get a code, other platforms in the category | `/p/[slug]` | same list |
 | Code sheet: the matched code, use, copy, share, try another, report | result card on `/` and `/p/[slug]` | `GET /api/referrals/match` |
 | Use a code: open the referral link or copy the code | same | `POST /api/referrals/events` (anonymous, best effort, as on the site) |
+| 會員 tab: share/manage my codes, sign in, profile, about (open the website) | header 會員專區, `/aboutUs` | none |
+
+The bottom tab bar shows 邀請碼 and 會員. 折扣碼 (merchant discount codes) and
+信用卡優惠 (credit card offers) have tabs behind flags in
+`src/config/features.ts`; switch one on only when its data exists.
 
 Not in the app yet, so they open the website in Safari: sign-in, reporting a
 code (reports require a signed-in account), sharing or managing your own codes,

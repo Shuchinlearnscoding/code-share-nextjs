@@ -69,10 +69,26 @@ Codes use Courier New, like the site's `.invite-code`.
 Colours, logo, copy, pill buttons, chips and the dashed code box come from the
 website. Structure and interaction follow iOS:
 
+- Native bottom tab bar (UITabBarController through react-native-screens and
+  `@react-navigation/bottom-tabs/unstable`), brand teal tint, SF Symbol icons
+  (outline when idle, `.fill` when selected), Traditional Chinese labels.
+  Each tab has its own native stack; the code sheet sits on the root stack,
+  above the tab bar.
+
+  | Tab | Label | SF Symbol | Shown |
+  | --- | --- | --- | --- |
+  | `ReferralsTab` | 邀請碼 | `ticket` | always |
+  | `DiscountsTab` | 折扣碼 | `tag` | `FEATURES.discountCodes` |
+  | `CardsTab` | 信用卡優惠 | `creditcard` | `FEATURES.cardOffers` |
+  | `MemberTab` | 會員 | `person.crop.circle` | always |
+
+  Flags live in `src/config/features.ts` and stay off until a product line has
+  real data, so the app never shows an empty tab. Merchant discount codes are
+  a separate product line from member referral codes: own tab, stack, screens.
 - Native stack (react-native-screens): system navigation bar, edge swipe
-  back, long-press back menu. The home bar shows the logo; detail screens show
-  the platform name. Header buttons are native bar items with SF Symbols
-  (`ellipsis.circle` menu on home, `safari` on a platform).
+  back, long-press back menu. The 邀請碼 home shows the logo; tab roots such as
+  會員專區 use large titles; detail screens show the platform name. Header
+  buttons are native bar items with SF Symbols (`safari` on a platform).
 - Lists, not web cards: platforms are inset-grouped rows (icon, name,
   "category・N 組可用", chevron), 60pt tall. Website links use an ↗ accessory.
 - Search and category chips are pinned under the navigation bar; typing
@@ -86,8 +102,6 @@ website. Structure and interaction follow iOS:
   reloads the platform list without clearing it.
 - Dynamic Type: text scales; the logo is fixed and chips/search stop at 1.4x.
 - Light appearance only (the website has no dark theme).
-- No tab bar: the app has one top-level area. Add one when account features
-  (my codes, profile) move into the app.
 
 ## Components
 

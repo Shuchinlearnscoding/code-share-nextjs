@@ -1,6 +1,5 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { filterPlatformsByCategory, resolveCategorySelection } from '@shared/categoryFilter';
 import { findPlatformForQuery } from '@shared/platformSearch';
 import Button from '@/components/Button';
@@ -17,13 +16,13 @@ import { haptics } from '@/lib/haptics';
 import { platformSubtitle } from '@/lib/platformDisplay';
 import { t } from '@/lib/i18n';
 import { usePlatforms } from '@/lib/platforms';
-import type { RootStackParamList } from '@/navigation/types';
+import type { ReferralStackParamList, TabStackScreenProps } from '@/navigation/types';
 import { colors, radius, space, typography } from '@/theme';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
+type Props = TabStackScreenProps<ReferralStackParamList, 'Home', 'ReferralsTab'>;
 
 /**
- * The website's home page (app/home-client.js) as an iOS list: search and
+ * 邀請碼 tab root. The website's home page (app/home-client.js) as an iOS list: search and
  * category chips pinned under the navigation bar, the random-code action and
  * "share my codes" above the fold, then platforms as inset-grouped rows.
  * Results open in a native sheet (CodeScreen) instead of growing the page.
@@ -33,42 +32,6 @@ export default function HomeScreen({ navigation }: Props) {
   const [searchInput, setSearchInput] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const { toast, show } = useToast();
-
-  // Native overflow menu (UIMenu with SF Symbols) for the website's links.
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      unstable_headerRightItems: () => [
-        {
-          type: 'menu',
-          label: t('app.moreMenu'),
-          icon: { type: 'sfSymbol', name: 'ellipsis.circle' },
-          accessibilityLabel: t('app.moreMenu'),
-          menu: {
-            items: [
-              {
-                type: 'action',
-                label: t('header.nav.manageCode'),
-                icon: { type: 'sfSymbol', name: 'square.and.pencil' },
-                onPress: () => openOnWebsite('/manageCode'),
-              },
-              {
-                type: 'action',
-                label: t('header.nav.aboutUs'),
-                icon: { type: 'sfSymbol', name: 'info.circle' },
-                onPress: () => openOnWebsite('/aboutUs'),
-              },
-              {
-                type: 'action',
-                label: t('app.websiteTitle'),
-                icon: { type: 'sfSymbol', name: 'safari' },
-                onPress: () => openOnWebsite('/'),
-              },
-            ],
-          },
-        },
-      ],
-    });
-  }, [navigation]);
 
   const activeCategoryId: string = resolveCategorySelection(categoryOptions, categoryId);
   const query = searchInput.trim();
@@ -224,7 +187,7 @@ export default function HomeScreen({ navigation }: Props) {
           </ListSection>
         </View>
       </ScrollView>
-      <Toast toast={toast} />
+      <Toast toast={toast} placement="top" />
     </View>
   );
 }

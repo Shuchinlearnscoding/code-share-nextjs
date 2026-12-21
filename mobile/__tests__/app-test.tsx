@@ -5,6 +5,9 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import App from '../App';
+import { FEATURES } from '@/config/features';
+import { linkingFor } from '@/navigation/AppNavigator';
+import { tabsFor } from '@/navigation/tabs';
 import { PlatformsProvider } from '@/lib/platforms';
 import type { RootStackParamList } from '@/navigation/types';
 import CodeScreen from '@/screens/CodeScreen';
@@ -13,6 +16,10 @@ import PlatformScreen from '@/screens/PlatformScreen';
 import { foodpandaCode, mockApi, platformsResponse, richartCode } from './fixtures';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+// The platform screen and the code sheet side by side, without the tabs.
+const PlatformStack = createNativeStackNavigator<any>();
+const PlatformScreenAny = PlatformScreen as React.ComponentType<any>;
+const CodeScreenAny = CodeScreen as React.ComponentType<any>;
 
 function mockSite({ match = richartCode }: { match?: typeof richartCode | null } = {}) {
   return mockApi((url) => {
@@ -33,10 +40,10 @@ async function renderPlatform(slug: string) {
   return render(
     <PlatformsProvider>
       <NavigationContainer>
-        <Stack.Navigator>
-          <Stack.Screen name="Platform" component={PlatformScreen} initialParams={{ slug }} />
-          <Stack.Screen name="Code" component={CodeScreen} options={{ presentation: 'formSheet' }} />
-        </Stack.Navigator>
+        <PlatformStack.Navigator>
+          <PlatformStack.Screen name="Platform" component={PlatformScreenAny} initialParams={{ slug }} />
+          <PlatformStack.Screen name="Code" component={CodeScreenAny} options={{ presentation: 'formSheet' }} />
+        </PlatformStack.Navigator>
       </NavigationContainer>
     </PlatformsProvider>,
   );
@@ -108,7 +115,9 @@ describe('home flows', () => {
     mockSite();
     await renderApp();
 
-    await fireEvent.press(await screen.findByText('分享我的邀請碼'));
+    await screen.findByText('Richart');
+    // The first match is the home list; the 會員 tab has the same row.
+    await fireEvent.press(screen.getAllByText('分享我的邀請碼')[0]);
     expect(Linking.openURL).toHaveBeenCalledWith('https://www.promohorse.com/manageCode');
   });
 
@@ -242,5 +251,71 @@ describe('website look', () => {
     expect(await screen.findByText('404')).toBeTruthy();
     expect(screen.getByText('找不到這個頁面')).toBeTruthy();
     expect(screen.getByRole('link', { name: '回首頁' })).toBeTruthy();
+  });
+});
+
+type HostNode = { type: string; props: Record<string, unknown>; children: (HostNode | string)[] | null };
+
+/** Titles of the native tab bar items (RNSTabsScreenIOS hosts), in order. */
+function tabTitles(): string[] {
+  const titles: string[] = [];
+  const walk = (node: HostNode | HostNode[] | string | null) => {
+    if (!node || typeof node === 'string') return;
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (node.type === 'RNSTabsScreenIOS') titles.push(String(node.props.title));
+    node.children?.forEach(walk);
+  };
+  walk(screen.toJSON() as unknown as HostNode);
+  return titles;
+}
+
+describe('tab bar', () => {
+  test('by default shows only tabs with content: 邀請碼 and 會員', async () => {
+    mockSite();
+    await renderApp();
+    await screen.findByText('Richart');
+
+    expect(tabTitles()).toEqual(['邀請碼', '會員']);
+    expect(FEATURES).toEqual({ discountCodes: false, cardOffers: false });
+  });
+
+  test('flags add 折扣碼 and 信用卡優惠 as their own tabs, in order', async () => {
+    mockSite();
+    await render(<App features={{ discountCodes: true, cardOffers: true }} />);
+    await screen.findByText('Richart');
+
+    expect(tabTitles()).toEqual(['邀請碼', '折扣碼', '信用卡優惠', '會員']);
+    // Discount codes are their own product line, not mixed into referral codes.
+    // The tab is mounted but not selected, so its content is hidden from accessibility.
+    expect(await screen.findByText('商家折扣碼', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  test('each flag works on its own', () => {
+    expect(tabsFor({ discountCodes: true, cardOffers: false })).toEqual(['ReferralsTab', 'DiscountsTab', 'MemberTab']);
+    expect(tabsFor({ discountCodes: false, cardOffers: true })).toEqual(['ReferralsTab', 'CardsTab', 'MemberTab']);
+  });
+
+  test('deep links reach only the tabs that are on', () => {
+    const tabsConfig = (features: typeof FEATURES) =>
+      (linkingFor(features).config?.screens.Tabs as { screens: Record<string, unknown> }).screens;
+    expect(Object.keys(tabsConfig(FEATURES))).toEqual(['ReferralsTab', 'MemberTab']);
+    expect(Object.keys(tabsConfig({ discountCodes: true, cardOffers: true }))).toEqual([
+      'ReferralsTab',
+      'DiscountsTab',
+      'CardsTab',
+      'MemberTab',
+    ]);
+  });
+
+  test('the 會員 tab holds sharing, account and about links to the website', async () => {
+    mockSite();
+    await renderApp();
+    await screen.findByText('Richart');
+
+    // Not the selected tab, so its rows are hidden from accessibility until shown.
+    await fireEvent.press(await screen.findByText('登入或註冊', { includeHiddenElements: true }));
+    expect(Linking.openURL).toHaveBeenCalledWith('https://www.promohorse.com/auth/login');
+    await fireEvent.press(screen.getByText('關於我們', { includeHiddenElements: true }));
+    expect(Linking.openURL).toHaveBeenCalledWith('https://www.promohorse.com/aboutUs');
   });
 });

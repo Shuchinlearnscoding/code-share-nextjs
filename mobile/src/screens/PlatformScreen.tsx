@@ -1,6 +1,5 @@
 import { useLayoutEffect } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { platformPath } from '@shared/platformSearch';
 import Button from '@/components/Button';
 import EmptyState from '@/components/EmptyState';
@@ -12,10 +11,10 @@ import { haptics } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
 import { platformSubtitle } from '@/lib/platformDisplay';
 import { usePlatforms } from '@/lib/platforms';
-import type { RootStackParamList } from '@/navigation/types';
+import type { ReferralStackParamList, TabStackScreenProps } from '@/navigation/types';
 import { colors, radius, space, typography } from '@/theme';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'Platform'>;
+type Props = TabStackScreenProps<ReferralStackParamList, 'Platform', 'ReferralsTab'>;
 
 /**
  * The website's merchant page (app/p/[slug]) as an iOS detail screen: a header

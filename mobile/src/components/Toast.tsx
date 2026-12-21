@@ -24,10 +24,10 @@ export function useToast(duration = 2600) {
 }
 
 /**
- * iOS-style HUD pill above the home indicator ("已複製"), instead of the
+ * iOS-style HUD pill ("已複製"), above the home indicator or at the top, instead of the
  * website's coloured message boxes that push content around.
  */
-export default function Toast({ toast }: { toast: ToastMessage }) {
+export default function Toast({ toast, placement = 'bottom' }: { toast: ToastMessage; placement?: 'top' | 'bottom' }) {
   const insets = useSafeAreaInsets();
   const opacity = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -37,7 +37,8 @@ export default function Toast({ toast }: { toast: ToastMessage }) {
   return (
     <Animated.View
       pointerEvents="none"
-      style={[styles.wrap, { bottom: insets.bottom + space.lg, opacity }]}
+      // Screens inside the tab bar show it at the top so the bar never hides it.
+      style={[styles.wrap, placement === 'top' ? { top: space.md } : { bottom: insets.bottom + space.lg }, { opacity }]}
       testID="toast"
     >
       <View style={styles.pill}>

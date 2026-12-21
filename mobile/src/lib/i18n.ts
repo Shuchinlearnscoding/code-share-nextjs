@@ -47,6 +47,37 @@ const APP_STRINGS = {
   reportCode: '回報無法使用',
   close: '完成',
   closeSheet: '關閉',
+  // Tabs
+  tabs: {
+    referrals: '邀請碼',
+    discounts: '折扣碼',
+    cards: '信用卡優惠',
+    member: '會員',
+  },
+  member: {
+    title: '會員專區',
+    myCodes: '我的邀請碼',
+    account: '會員',
+    profile: '個人資料',
+    profileSubtitle: '在網站上編輯個人資料',
+    signIn: '登入或註冊',
+    signInSubtitle: '會員功能目前在網站上使用',
+    accountFooter: '會員功能之後會陸續搬進 App，現在先帶你到網站上完成。',
+    about: '關於',
+    aboutUs: '關於我們',
+    website: '前往 PromoHorse 網站',
+  },
+  // Screens for product lines behind a feature flag (src/config/features.ts).
+  discounts: {
+    title: '折扣碼',
+    emptyTitle: '商家折扣碼',
+    emptyText: '這裡會列出商家提供的折扣碼，和會員分享的邀請碼分開。',
+  },
+  cards: {
+    title: '信用卡優惠',
+    emptyTitle: '信用卡優惠',
+    emptyText: '這裡會整理各家信用卡的優惠活動。',
+  },
 };
 
 type Vars = Record<string, string | number | null | undefined>;
