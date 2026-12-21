@@ -91,6 +91,13 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+## iOS App
+
+`mobile/` is a bare React Native CLI app for the public flows, built on the
+site's public API and installed locally with Xcode. It has its own
+`package.json`; see [mobile/README.md](./mobile/README.md) for the Xcode
+workflow and checks.
+
 ## Environment Variables
 
 The future backend work should use environment variables like:

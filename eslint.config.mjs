@@ -9,6 +9,8 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "next-env.d.ts",
+      // The React Native app lints itself with its own config (mobile/.eslintrc.js).
+      "mobile/**",
     ],
   },
 ];

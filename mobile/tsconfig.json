@@ -1,0 +1,14 @@
+{
+  "extends": "@react-native/typescript-config",
+  "compilerOptions": {
+    "strict": true,
+    "allowJs": true,
+    "types": ["jest", "node"],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@shared/*": ["../lib/*"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", "../lib/**/*.js"],
+  "exclude": ["node_modules", "ios/Pods", "ios/build"]
+}
