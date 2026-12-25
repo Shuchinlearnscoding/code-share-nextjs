@@ -5,6 +5,8 @@ import { getPlatformBySlug, listPlatformSlugs, listReferralPlatforms } from '@/l
 import { loadMerchantPage, merchantRobots, merchantUrl, serializeJsonLd } from '@/lib/merchantPages';
 import { brandPath, brandUrl, productTypeById } from '@/lib/brandPages';
 import { loadPlatformBrand } from '@/lib/brandServer';
+import { getPromoSql } from '@/lib/promoServer';
+import { getMerchantActivePromoSummary } from '@/lib/promoData';
 import { getSiteUrl } from '@/lib/siteUrl';
 import PlatformPageClient from './PlatformPageClient';
 import './platform.css';
@@ -91,6 +93,16 @@ export default async function PlatformPage({ params }) {
       .slice(0, 6);
   } catch {
     related = [];
+  }
+
+  let promoSummary = { count: 0, merchantSlug: null };
+  try {
+    promoSummary = await getMerchantActivePromoSummary(getPromoSql(), {
+      platformId: platform.id,
+      slug: platform.slug,
+    });
+  } catch {
+    promoSummary = { count: 0, merchantSlug: null };
   }
 
   const jsonLd = {
@@ -189,6 +201,15 @@ export default async function PlatformPage({ params }) {
       )}
 
       <PlatformPageClient platform={platform} />
+
+      {promoSummary.count > 0 && promoSummary.merchantSlug && (
+        <p className="platform-promo-entry">
+          {platform.name} 另有 {promoSummary.count} 筆商戶優惠碼，
+          <Link href={`/promos#${encodeURIComponent(promoSummary.merchantSlug)}`}>
+            查看優惠碼與條件 →
+          </Link>
+        </p>
+      )}
 
       {brand && (
         <nav className="platform-related" aria-label="品牌總覽">
