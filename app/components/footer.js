@@ -12,6 +12,7 @@ export default function Footer({ year }) {
     <footer className="footer">
       <nav className="footer-links">
         <Link href="/">{t('header.nav.home')}</Link>
+        <Link href="/promos">{t('header.nav.promos')}</Link>
         <Link href="/aboutUs">{t('header.nav.aboutUs')}</Link>
       </nav>
       <p>{t('footer.copyright', { year })}</p>
