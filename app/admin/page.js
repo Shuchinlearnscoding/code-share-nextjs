@@ -84,6 +84,12 @@ export default async function AdminPage() {
 
       <ul className="admin-nav-list">
         <li>
+          <Link href="/admin/promos" className="admin-nav-card">
+            <span className="admin-nav-card-title">商戶優惠碼管理</span>
+            <span className="admin-nav-card-desc">新增、編輯、預覽待審與上下架 `/promos` 公開商戶優惠碼（與會員邀請碼隔離）</span>
+          </Link>
+        </li>
+        <li>
           <Link href="/admin/platforms" className="admin-nav-card">
             <span className="admin-nav-card-title">平台管理與審核</span>
             <span className="admin-nav-card-desc">審核使用者新增的平台、合併打錯字的申請、上傳平台圖示、查看所有平台</span>

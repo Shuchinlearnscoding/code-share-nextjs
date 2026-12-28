@@ -51,7 +51,7 @@ const APP_STRINGS = {
   // Tabs
   tabs: {
     referrals: '邀請碼',
-    discounts: '折扣碼',
+    discounts: '優惠碼',
     cards: '信用卡優惠',
     member: '會員',
   },
@@ -70,9 +70,9 @@ const APP_STRINGS = {
   },
   // Screens for product lines behind a feature flag (src/config/features.ts).
   discounts: {
-    title: '折扣碼',
-    emptyTitle: '商家折扣碼',
-    emptyText: '這裡會列出商家提供的折扣碼，和會員分享的邀請碼分開。',
+    title: '優惠碼',
+    emptyTitle: '商家優惠碼',
+    emptyText: '這裡會列出商家提供的優惠碼，和會員分享的邀請碼分開。',
   },
   cards: {
     title: '信用卡優惠',

@@ -211,6 +211,14 @@ export default function Header() {
                 {t('header.nav.home')}
               </Link>
             </li>
+            <li>
+              <Link
+                href="/promos"
+                className={pathname.startsWith('/promos') ? 'active' : ''}
+              >
+                {t('header.nav.promos')}
+              </Link>
+            </li>
             <li
               className="member-dropdown"
               onMouseEnter={() => setIsDropdownOpen(true)}
@@ -306,6 +314,10 @@ export default function Header() {
 
         <Link href="/" className={pathname === '/' ? 'active' : ''}>
           {t('header.nav.home')}
+        </Link>
+
+        <Link href="/promos" className={pathname.startsWith('/promos') ? 'active' : ''}>
+          {t('header.nav.promos')}
         </Link>
 
         <button

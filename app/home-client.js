@@ -306,6 +306,15 @@ export default function HomeClient({ initialPlatforms = [], categoryOptions = []
         <div>
             {showBanner && <HomeBanner slides={bannerSlides} siteStats={siteStats} />}
 
+            <nav className="home-entry-switcher" aria-label={t('home.entrySwitcherLabel')}>
+                <Link href="/" className="home-entry-switcher__link home-entry-switcher__link--active" aria-current="page">
+                    {t('home.entryInviteCodes')}
+                </Link>
+                <Link href="/promos" className="home-entry-switcher__link">
+                    {t('home.entryPromoCodes')}
+                </Link>
+            </nav>
+
             <section className="search-section" aria-labelledby="home-search-title">
                 <h1 className="search-title" id="home-search-title">{t('home.searchTitle')}</h1>
 

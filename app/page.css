@@ -1,5 +1,50 @@
 /* 首頁內容 CSS - page.css */
 
+/* Dual-entry switcher above Search Section (real links: 邀請碼 / 優惠碼) */
+.home-entry-switcher {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    max-width: 360px;
+    margin: 0 auto 18px;
+    padding: 4px;
+    background: #ffffff;
+    border: 1px solid var(--ib-border);
+    border-radius: 999px;
+    box-shadow: 0 4px 14px rgba(2, 48, 71, 0.06);
+}
+
+.home-entry-switcher__link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #3d5a63;
+    text-decoration: none;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.home-entry-switcher__link:hover {
+    color: #0077A0;
+}
+
+.home-entry-switcher__link--active {
+    background: var(--ib-text);
+    color: #ffffff;
+}
+
+.home-entry-switcher__link--active:hover {
+    color: #ffffff;
+}
+
+.home-entry-switcher__link:focus-visible {
+    outline: 2px solid #0077A0;
+    outline-offset: 2px;
+}
+
 /* Search Section */
 .search-section {
     background: white;
